@@ -2531,44 +2531,37 @@ fn inflate(source: &[u8], out: &mut [u8]) -> Result<usize, HRESULT> {
     })
 }
 
-/// The BCPack format's constant tables, parsed once for the process. If
-/// they do not parse every BCPack request fails: one warning, then debug.
+/// Join concurrent first-use requests and remember the outcome for the process.
 fn bcpack_tables() -> Result<&'static Tables, HRESULT> {
-    static TABLES: OnceLock<Result<Tables, String>> = OnceLock::new();
-    static WARNED: AtomicBool = AtomicBool::new(false);
-    match TABLES.get_or_init(load_bcpack_tables) {
-        Ok(tables) => Ok(tables),
-        Err(why) if !WARNED.swap(true, Ordering::Relaxed) => {
-            tracing::warn!("dstorage: BCPack requests fail: {why} (more at debug)");
-            Err(E_NOTIMPL)
-        }
-        Err(_) => {
-            tracing::debug!("dstorage: BCPack request failed: no tables");
-            Err(E_NOTIMPL)
-        }
-    }
+    static TABLES: OnceLock<Result<Tables, HRESULT>> = OnceLock::new();
+    #[cfg(not(test))]
+    let load = || load_bcpack_file(std::env::var_os("DARNER_BCPACK_TABLES"));
+    #[cfg(test)]
+    let load = tests::synthetic_bcpack_tables;
+    cached_bcpack_tables(&TABLES, load)
 }
 
-/// The tables Darner ships with.
-#[cfg(not(test))]
-fn load_bcpack_tables() -> Result<Tables, String> {
-    Tables::builtin().map_err(|e| format!("the built-in BCPack tables: {e}"))
+fn cached_bcpack_tables(
+    cache: &OnceLock<Result<Tables, HRESULT>>,
+    load: impl FnOnce() -> Result<Tables, (HRESULT, String)>,
+) -> Result<&Tables, HRESULT> {
+    cache.get_or_init(|| {
+        load().map_err(|(code, why)| {
+            tracing::warn!("dstorage: BCPack requests fail: {why}; configure the file and restart Darner");
+            code
+        })
+    }).as_ref().map_err(|&code| code)
 }
 
-/// Tests decode streams made against tables of their own, from this folder.
-#[cfg(test)]
-static BCPACK_DIR: OnceLock<std::path::PathBuf> = OnceLock::new();
-
-#[cfg(test)]
-fn use_bcpack_tables(dir: std::path::PathBuf) {
-    let _ = BCPACK_DIR.set(dir);
-}
-
-#[cfg(test)]
-fn load_bcpack_tables() -> Result<Tables, String> {
-    let dir = BCPACK_DIR.get().ok_or("no folder set for the test tables")?;
-    let bytes = std::fs::read(dir.join("tables.bin")).map_err(|e| e.to_string())?;
-    Tables::parse(&bytes).map_err(|e| e.to_string())
+fn load_bcpack_file(path: Option<std::ffi::OsString>) -> Result<Tables, (HRESULT, String)> {
+    let path = path.filter(|p| !p.is_empty()).ok_or_else(|| (
+        E_NOTIMPL, "set DARNER_BCPACK_TABLES to your local BCPack table file".to_owned(),
+    ))?;
+    let path = std::path::Path::new(&path);
+    Tables::load(path).map_err(|error| {
+        let code = if error.kind() == std::io::ErrorKind::InvalidData { INVALID_DATA } else { from_win32(&error) };
+        (code, format!("DARNER_BCPACK_TABLES {}: {error}", path.display()))
+    })
 }
 
 /// A compressed request's source: borrowed from memory, or read from the
@@ -3273,7 +3266,6 @@ mod tests {
         enqueue_status(queue, array, 1);
         void(queue, 0x30);
         // Segment 2: a BCPack request (BC7) whose stream is empty fails.
-        with_test_tables();
         enqueue(queue, &request(7 << 1, bcpack, 16, file, 0, 0));
         enqueue_status(queue, array, 2);
         void(queue, 0x30);
@@ -3700,7 +3692,7 @@ mod tests {
         let dir = std::path::PathBuf::from(std::env::var("DARNER_BENCH_CHUNKS").expect("DARNER_BENCH_CHUNKS"));
         let blob = std::fs::read(dir.join("chunks.bin")).unwrap();
         let index = std::fs::read_to_string(dir.join("chunks.tsv")).unwrap();
-        let tables = Tables::builtin().unwrap();
+        let tables = load_bcpack_file(std::env::var_os("DARNER_BCPACK_TABLES")).unwrap();
         let mut kinds: BTreeMap<u32, Vec<(usize, usize, usize)>> = BTreeMap::new();
         for line in index.lines() {
             let v: Vec<usize> = line.split('\t').map(|f| f.parse().unwrap()).collect();
@@ -4248,7 +4240,6 @@ mod tests {
 
     #[test]
     fn zlib_then_bcpack() {
-        with_test_tables();
         let packed = compress_zlib(&BC4_STREAM);
         let (_dir, file) = file_with(&packed);
         let (queue, array) = (new_queue(0), status_array(1));
@@ -4263,26 +4254,57 @@ mod tests {
         assert_eq!(out, bc4_blocks());
     }
 
-    /// BCPack tables we made (uniform models; BC4 index pairs: low 3 bits,
-    /// next 3 bits), in a folder kept for the test process.
-    fn with_test_tables() {
-        static DIR: OnceLock<()> = OnceLock::new();
-        DIR.get_or_init(|| {
-            let mut t = Vec::new();
-            for m in 0..128 {
-                let g = m / 16;
-                for b in 0..9 {
-                    let f: u16 = if b < g + 2 { 1 << (15 - g) } else { 0 };
-                    t.extend_from_slice(&f.to_le_bytes());
-                }
+    /// Uniform models and synthetic BC4 index pairs for the DirectStorage test requests.
+    pub(super) fn synthetic_bcpack_tables() -> Result<Tables, (HRESULT, String)> {
+        let mut bytes = Vec::new();
+        for model in 0..128 {
+            let group = model / 16;
+            for bucket in 0..9 {
+                let frequency: u16 = if bucket < group + 2 { 1 << (15 - group) } else { 0 };
+                bytes.extend_from_slice(&frequency.to_le_bytes());
             }
-            t.extend([0; 256 + 64 + 256]);
-            t.extend((0..64u8).map(|v| (v & 7) | (v >> 3) << 4));
-            t.resize(bcpack::TABLES_SIZE, 0);
-            let dir = tempfile::tempdir().unwrap().keep();
-            std::fs::write(dir.join("tables.bin"), t).unwrap();
-            use_bcpack_tables(dir);
-        });
+        }
+        bytes.extend([0; 256 + 64 + 256]);
+        bytes.extend((0..64u8).map(|v| (v & 7) | (v >> 3) << 4));
+        bytes.resize(bcpack::TABLES_SIZE, 0);
+        Tables::parse(&bytes).map_err(|error| (INVALID_DATA, error.to_string()))
+    }
+
+    #[test]
+    fn bcpack_cache_initializes_once_for_success_and_failure() {
+        for succeed in [true, false] {
+            let cache = OnceLock::new();
+            let calls = AtomicU32::new(0);
+            let start = std::sync::Barrier::new(8);
+            std::thread::scope(|scope| {
+                for _ in 0..8 {
+                    scope.spawn(|| {
+                        start.wait();
+                        for _ in 0..64 {
+                            let result = cached_bcpack_tables(&cache, || {
+                                calls.fetch_add(1, Ordering::Relaxed);
+                                if succeed { synthetic_bcpack_tables() } else { load_bcpack_file(None) }
+                            });
+                            if succeed { assert!(result.is_ok()); } else { assert_eq!(result.err(), Some(E_NOTIMPL)); }
+                        }
+                    });
+                }
+            });
+            assert_eq!(calls.load(Ordering::Relaxed), 1);
+        }
+    }
+
+    #[test]
+    fn bcpack_table_configuration_errors_identify_the_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sidecar");
+        let (code, why) = load_bcpack_file(Some(path.clone().into_os_string())).err().unwrap();
+        assert_eq!(code, 0x8007_0002u32 as HRESULT); // ERROR_FILE_NOT_FOUND
+        assert!(why.contains("sidecar"));
+        std::fs::write(&path, vec![0; bcpack::TABLES_SIZE]).unwrap();
+        let (code, why) = load_bcpack_file(Some(path.into_os_string())).err().unwrap();
+        assert_eq!(code, INVALID_DATA);
+        assert!(why.contains("BLAKE3"));
     }
 
     /// Two BC4 blocks from the format's test encoder: endpoints 10, -3 with
@@ -4309,7 +4331,6 @@ mod tests {
 
     #[test]
     fn bcpack_requests_unpack_into_the_destination() {
-        with_test_tables();
         let mut contents = pattern(100);
         contents.extend_from_slice(&BC4_STREAM);
         let (_dir, file) = file_with(&contents);
@@ -4327,7 +4348,6 @@ mod tests {
     /// Encoded with uniform test models, independently of the built-in tables.
     #[test]
     fn bc2_requests_support_file_memory_and_zlib_sources() {
-        with_test_tables();
         let packed = [
             0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4,
             1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,

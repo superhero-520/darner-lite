@@ -23,8 +23,9 @@ fn fnv(bytes: &[u8]) -> u64 {
 }
 
 #[test]
+#[ignore = "requires the user-supplied canonical file in DARNER_BCPACK_TABLES"]
 fn independent_synthetic_goldens() {
-    let tables = Tables::builtin().unwrap();
+    let tables = Tables::parse(&super::tests::external_table_bytes()).unwrap();
     let groups: [&[Case]; 7] = [
         include!("bcpack_goldens/bc1.rs"),
         include!("bcpack_goldens/bc2.rs"),

@@ -1545,7 +1545,7 @@ For logs and tests:
 | `DARNER_BARRIER_TEST` | groups, indirect, both, cycle | off (not set) | Timing experiment: leaves out some of the game's waits between pieces of GPU work (groups, indirect or both), or cycles through those modes. Without the waits a shader may read unfinished data, so the picture can break. Only in diagnostics builds, not in the release darner.exe. |
 | `DARNER_BARRIER_TEST_SECS` | a number of seconds | 90 seconds | With DARNER_BARRIER_TEST=cycle: how long each mode runs. Only in diagnostics builds, not in the release darner.exe. |
 | `DARNER_BCPACK_CASES` | a folder path | not set | Reference texture data for a developer test of the texture unpacker. |
-| `DARNER_BCPACK_TABLES` | a file path | not set | Format tables for a developer test of the texture unpacker. |
+| `DARNER_BCPACK_TABLES` | a file path | not set | User-supplied local common format table for software BCPack texture decoding. Set before starting Darner. [File requirements](docs/bcpack.md#external-common-format-table). |
 | `DARNER_BENCH_CAPTURE` | 1 = on | off (not set) | Only for a developer measurement test of what saving GPU results costs the card; not read by the game. |
 | `DARNER_BENCH_CHUNKS` | a folder path | not set | Folder of saved data chunks for a developer benchmark of the game-data unpacker. Not used by the game. |
 | `DARNER_BENCH_CS` | a file path | not set | Only for a developer measurement test: times another shader source from that file; not read by the game. |
