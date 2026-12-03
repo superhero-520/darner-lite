@@ -12,7 +12,10 @@ function Read-Number([string]$value) {
 function Get-Field($obj, $key) {
     if ($null -ne $obj -and $obj.PSObject.Properties[$key]) { return $obj.$key }
 }
-function Quantile($sorted, [double]$q) { $sorted[[int][Math]::Ceiling($sorted.Count * $q) - 1] }
+function Quantile($sorted, [decimal]$percent) {
+    $rank = [int][Math]::Ceiling($sorted.Count * $percent / 100)
+    $sorted[$rank - 1]
+}
 function Read-Run([string]$dir) {
     $meta = Get-Content -Raw -LiteralPath (Join-Path $dir 'run.json') | ConvertFrom-Json
     if (!$meta.completed) { throw "Run did not finish: $dir" }
@@ -90,7 +93,7 @@ function Read-Run([string]$dir) {
     foreach ($k in 'oom_hresult_lines','ahead_trim_lines','ahead_trim_nominal_bytes') { $m[$k] = Get-Field $signals $k }
     $m['shader_hit_pct'] = if ($null -ne $m.sum_shader_hits -and $null -ne $m.sum_shader_misses -and ($m.sum_shader_hits + $m.sum_shader_misses) -gt 0) { 100 * $m.sum_shader_hits / ($m.sum_shader_hits + $m.sum_shader_misses) }
     $m['rendered_fps'] = $inWindow / [double]$meta.seconds
-    foreach ($q in 50,95,99,99.9) { $m[('p{0}_ms' -f $q.ToString($inv))] = Quantile $frames ($q / 100) }
+    foreach ($q in 50,95,99,99.9) { $m[('p{0}_ms' -f $q.ToString($inv))] = Quantile $frames $q }
     $m['low1_fps'] = 1000 / $m['p99_ms']
     $m['low01_fps'] = 1000 / $m['p99.9_ms']
     $m['n_intervals'] = $frames.Count

@@ -5,6 +5,22 @@ $null = New-Item -ItemType Directory -Path $dir
 $meta = @{ scene='fixture'; seconds=1; warmup=30; cap_mib=0; console='series-s'; dlss='off'; framegen='off';
     gpu_drivers=@('fixture'); adapter='fixture'; os='fixture'; resolution='series-s'; rt='default'; texture='full'; fps_cap=1000; output_pixels='1920x1080'; effective=@('fixture'); build_sha256='fixture'; start_us=1000000; end_us=2000000; completed=$true }
 function Save-Meta($value, $folder) { $value | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $folder 'run.json') }
+function Measure-Outliers([int]$n) {
+    # Two slow intervals early in the window; the rest take 10 ms.
+    & {
+        'unix_us,host_row,rows_lost,present_status,frame_ms,vram_age_ms'
+        $at = $meta.start_us
+        "$($at - 1000),1,0,0,1,"
+        "$at,2,0,0,1,"
+        for ($i = 1; $i -le $n; $i++) {
+            $ms = if ($i -eq 2) { 1010 } elseif ($i -eq 3) { 110 } else { 10 }
+            $at += 1000 * $ms
+            "$at,$($i + 2),0,0,$ms,"
+        }
+        "$($meta.end_us),$($n + 3),0,0,$(($meta.end_us - $at) / 1000),"
+    } | Set-Content -LiteralPath $frameFile
+    & $cmp $dir
+}
 $times = 900000,1100000,1200000,1300000,1800000,2000000
 try {
     $log = Join-Path $dir 'synthetic.log'
@@ -54,5 +70,10 @@ try {
     try { & $cmp $dir $other; throw 'Mixed scenes were accepted.' } catch { if ($_.Exception.Message -notlike '*Run parameters differ*') { throw } }
     $rows | Where-Object host_row -ne 3 | Export-Csv -NoTypeInformation -LiteralPath $frameFile
     try { & $cmp $dir; throw 'Row gap was accepted.' } catch { if ($_.Exception.Message -notlike '*Incomplete or refused*') { throw } }
+    $meta.seconds = 15; $meta.end_us = $meta.start_us + 15000000
+    Save-Meta $meta $dir
+    $full = Measure-Outliers 1000
+    if ($full.p99_ms -ne 10 -or $full.'p99.9_ms' -ne 110 -or
+        $full.low1_fps -ne 100 -or $full.low01_fps -ne 1000.0/110) { throw 'Wrong nearest-rank percentile at n=1000.' }
     Write-Host 'PASS: frame percentiles, stale/missing counters, OOM/trim log windows, physical memory and scene mismatch, row gaps.'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
