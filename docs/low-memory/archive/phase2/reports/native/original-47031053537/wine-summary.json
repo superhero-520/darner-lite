@@ -1,0 +1,42 @@
+{
+  "baseline": {
+    "source_file": "baseline-68cb7c8-win64-workspace.log",
+    "sha256": "600e28725b28457d0bf5a3f9392e191be57d30ab0068d03565055d7c6df829f1",
+    "observed_named_failures": 102,
+    "counters_from_completed_groups": {
+      "passed": 463,
+      "failed": 7,
+      "ignored": 9
+    },
+    "failed_targets": {
+      "-p darner --bin darner": 2,
+      "-p darner-game --lib": 1,
+      "-p darner-gpu --lib": 22,
+      "-p darner-hle --lib": 8,
+      "-p darner-loader --lib": 2,
+      "-p darner-loader --test load_probe": 1,
+      "-p darner-shader --lib": 65,
+      "-p xtask --bin xtask": 1
+    }
+  },
+  "candidate": {
+    "source_file": "integrated-48462ce-win64-workspace.log",
+    "sha256": "c802bfdcb9aa684bfedd2dd4a6454c6eebbf2d265a3708ae063c26f29c01073a",
+    "observed_named_failures": 102,
+    "counters_from_completed_groups": {
+      "passed": 463,
+      "failed": 7,
+      "ignored": 9
+    },
+    "failed_targets": {
+      "-p darner --bin darner": 2,
+      "-p darner-game --lib": 1,
+      "-p darner-gpu --lib": 22,
+      "-p darner-hle --lib": 8,
+      "-p darner-loader --lib": 2,
+      "-p darner-loader --test load_probe": 1,
+      "-p darner-shader --lib": 65,
+      "-p xtask --bin xtask": 1
+    }
+  }
+}

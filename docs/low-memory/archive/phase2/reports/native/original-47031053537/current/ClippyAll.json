@@ -1,0 +1,13 @@
+{
+  "role": "current",
+  "sha": "2b892a28eb8a892aa08e45967d2a297a60a4677d",
+  "stage": "ClippyAll",
+  "checks": [
+    {
+      "name": "clippy-all",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 51.15
+    }
+  ]
+}

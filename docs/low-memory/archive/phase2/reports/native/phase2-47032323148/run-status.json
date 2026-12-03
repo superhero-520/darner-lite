@@ -1,0 +1,117 @@
+{
+  "id": 47032323148,
+  "run_attempt": 1,
+  "event": "workflow_dispatch",
+  "status": "completed",
+  "conclusion": "success",
+  "head_sha": "ecec07dd72513c0df171c24a22c35466074731c3",
+  "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47032323148",
+  "created_at": "2026-12-03T04:03:14Z",
+  "updated_at": "2026-12-03T04:54:17Z",
+  "jobs": [
+    {
+      "id": 143999941511,
+      "name": "review",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47032323148/job/143999941511",
+      "started_at": "2026-12-03T04:30:03Z",
+      "completed_at": "2026-12-03T04:54:16Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify the review commit and apply the four engine patches",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify source and environment",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Four exact native regression tests",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Capture tool fixtures in PowerShell 7 and Windows PowerShell 5.1",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Locked Release build, smoke tests and SHA-256",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Clippy with default features",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Clippy with all features",
+          "number": 10,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Upload review summaries",
+          "number": 11,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+          "number": 21,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+          "number": 22,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "number": 23,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15688125656,
+      "name": "phase2-674e7a5d18b47bf9b19777a2fb0d5ddde105b437",
+      "size_in_bytes": 3607,
+      "expired": false,
+      "digest": "sha256:11ff51558938611867b0ec810dfdae46eb626ef1e33200de0a193fc450bc99b3"
+    }
+  ]
+}

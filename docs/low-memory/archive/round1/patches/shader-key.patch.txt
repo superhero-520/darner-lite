@@ -1,0 +1,119 @@
+From ded69e94d00ab3a501ac640243235b4a4dd42867 Mon Sep 17 00:00:00 2001
+From: super hero <z2899098182@gmail.com>
+Date: Thu, 3 Dec 2026 10:36:44 +0800
+Subject: [PATCH] Hash shader cache key parts without copying the container
+
+---
+ crates/darner-gpu/src/shader_cache.rs | 18 ++++++++++++------
+ crates/darner-pipeline/src/cache.rs   | 19 ++++++++++++++++++-
+ 2 files changed, 30 insertions(+), 7 deletions(-)
+
+diff --git a/crates/darner-gpu/src/shader_cache.rs b/crates/darner-gpu/src/shader_cache.rs
+index ece375c..9403a5a 100644
+--- a/crates/darner-gpu/src/shader_cache.rs
++++ b/crates/darner-gpu/src/shader_cache.rs
+@@ -420,7 +420,7 @@ fn shader_variant_as(container: &[u8], link: Option<MeshLink<'_>>, masked: bool)
+     Ok(shader)
+ }
+ 
+-/// The cache entry's converter: the build and the container in, the
++/// The cache entry's converter: the container in, the
+ /// encoded translation out, retaining the shader for the caller.
+ struct Translate<F> {
+     translate: F,
+@@ -436,7 +436,7 @@ impl<F: Fn(&[u8]) -> Result<HostShader, String> + Send + Sync> Converter for Tra
+         1
+     }
+     fn convert(&self, input: &[u8]) -> anyhow::Result<Vec<u8>> {
+-        let shader = (self.translate)(&input[32..]).map_err(anyhow::Error::msg)?;
++        let shader = (self.translate)(input).map_err(anyhow::Error::msg)?;
+         let encoded = encode(&shader);
+         *self.produced.lock().unwrap_or_else(|e| e.into_inner()) = Some(shader);
+         Ok(encoded)
+@@ -449,12 +449,13 @@ fn cached(
+     container: &[u8],
+     translate: impl Fn(&[u8]) -> Result<HostShader, String> + Send + Sync,
+ ) -> Result<HostShader, String> {
+-    let input = [&build[..], container].concat();
+     let mut converter = Translate {
+         translate,
+         produced: Mutex::new(None),
+     };
+-    let key = CacheKey::new(&converter, &input);
++    // Keep the on-disk key (fingerprint followed by container) without
++    // copying the whole container on every lookup, including a cache hit.
++    let key = CacheKey::from_parts(&converter, &[build, container]);
+     let path = cache.path_for(&key);
+     if let Some(shader) = std::fs::read(&path).ok().and_then(|bytes| decode(&bytes)) {
+         if !darner_shader::emit::sampled_marks_on() && shader.root_uavs.contains(&darner_shader::emit::SLOT_SAMPLED) {
+@@ -471,7 +472,7 @@ fn cached(
+         }
+     }
+ 
+-    let published = cache.convert_and_store(&key, &converter, &input);
++    let published = cache.convert_and_store(&key, &converter, container);
+     if let Some(shader) = converter.produced.get_mut().unwrap_or_else(|e| e.into_inner()).take() {
+         MISSES.fetch_add(1, Ordering::Relaxed);
+         match published {
+@@ -858,11 +859,16 @@ mod tests {
+         let build = [7u8; 32];
+         let container = b"a console container".as_slice();
+         let runs = AtomicU64::new(0);
+-        let translate = |_: &[u8]| {
++        let translate = |input: &[u8]| {
++            assert!(std::ptr::eq(input, container), "translate the caller's container in place");
+             runs.fetch_add(1, Ordering::Relaxed);
+             Ok(shader())
+         };
+         assert_eq!(cached(&cache, &build, container, translate), Ok(shader()));
++        // Existing builds wrote the key over one contiguous buffer.
++        let converter = Translate { translate, produced: Mutex::new(None) };
++        let old_input = [build.as_slice(), container].concat();
++        assert!(cache.path_for(&CacheKey::new(&converter, &old_input)).is_file());
+         assert_eq!(cached(&cache, &build, container, translate), Ok(shader()));
+         assert_eq!(runs.load(Ordering::Relaxed), 1, "the second came from disk");
+ 
+diff --git a/crates/darner-pipeline/src/cache.rs b/crates/darner-pipeline/src/cache.rs
+index 9f8580f..00996d5 100644
+--- a/crates/darner-pipeline/src/cache.rs
++++ b/crates/darner-pipeline/src/cache.rs
+@@ -16,11 +16,18 @@ pub struct CacheKey(blake3::Hash);
+ 
+ impl CacheKey {
+     pub fn new(converter: &dyn Converter, input: &[u8]) -> Self {
++        Self::from_parts(converter, &[input])
++    }
++
++    /// Hashes the concatenation of the parts without allocating a joined input.
++    pub fn from_parts(converter: &dyn Converter, parts: &[&[u8]]) -> Self {
+         let mut h = blake3::Hasher::new();
+         h.update(converter.id().as_bytes());
+         h.update(&[0]);
+         h.update(&converter.version().to_le_bytes());
+-        h.update(input);
++        for part in parts {
++            h.update(part);
++        }
+         CacheKey(h.finalize())
+     }
+ 
+@@ -620,6 +627,16 @@ mod tests {
+         assert!(age < Duration::from_secs(3600));
+     }
+ 
++    #[test]
++    fn hashing_separate_input_slices_keeps_the_contiguous_key() {
++        let converter = Upper { version: 1, runs: AtomicUsize::new(0) };
++        let input = vec![0xa5; 16 * 1024];
++        let expected = CacheKey::new(&converter, &input);
++        for at in [0, 32, 1023, 1024, 1025, input.len()] {
++            assert_eq!(CacheKey::from_parts(&converter, &[&input[..at], &[], &input[at..]]), expected);
++        }
++    }
++
+     #[test]
+     fn version_bump_invalidates() {
+         let v1 = Upper {
+-- 
+2.56.1
+

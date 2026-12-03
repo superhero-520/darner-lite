@@ -1,0 +1,46 @@
+{
+  "repository": "superhero-520/darner-lite",
+  "runId": 47037055263,
+  "attempt": 1,
+  "runConclusion": "failure",
+  "jobId": 144015779822,
+  "jobConclusion": "failure",
+  "driverSha": "9ea13db574456a35c669aa206245b0dbc46feb01",
+  "testedSha": "361988281f2ee3961ad81dfd4c885aac98a77c07",
+  "artifactId": 15686460966,
+  "artifactSize": 739,
+  "artifactDigest": "sha256:746ec473d3247cba0f6c4037f9ddf3edfcba4c4549aaf01631ed472b1a0b3fc2",
+  "jsonSha256": "6d1651849e54cd2e69c9087867cb83958d011574f5bc6918b1fc4bbe5ac0a3e6",
+  "steps": [
+    {
+      "number": 1,
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "number": 4,
+      "name": "Test evidence parser",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "number": 5,
+      "name": "Build test programs and diagnose four isolated cases",
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "number": 6,
+      "name": "Upload numeric and classified outcomes",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "number": 13,
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
+}

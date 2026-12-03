@@ -1,0 +1,16 @@
+{
+  "artifact": 15684074592,
+  "size": 5361,
+  "sha256": "e60800bba52fdfd8a7a71b327c71a95bcbb70f862a1683870fb7b84ffb9555b5",
+  "verifiedStages": [
+    "Clippy",
+    "ClippyAll",
+    "Core",
+    "Format",
+    "Policy",
+    "Release",
+    "Source",
+    "Workspace"
+  ],
+  "missingStages": []
+}

@@ -1,0 +1,188 @@
+{
+  "id": 47037138314,
+  "run_attempt": 1,
+  "name": "Windows native verification",
+  "head_sha": "e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+  "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47037138314",
+  "status": "completed",
+  "conclusion": "failure",
+  "created_at": "2026-12-03T04:41:49Z",
+  "updated_at": "2026-12-03T05:49:19Z",
+  "jobs": [
+    {
+      "id": 144016093433,
+      "name": "Windows x64 / current",
+      "status": "completed",
+      "conclusion": "failure",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47037138314/job/144016093433",
+      "started_at": "2026-12-03T04:41:56Z",
+      "completed_at": "2026-12-03T05:49:18Z",
+      "steps": [
+        {
+          "number": 1,
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T04:41:57Z",
+          "completed_at": "2026-12-03T04:41:58Z"
+        },
+        {
+          "number": 2,
+          "name": "Check out workflow driver",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T04:41:58Z",
+          "completed_at": "2026-12-03T04:42:04Z"
+        },
+        {
+          "number": 3,
+          "name": "Check out exact source revision",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T04:42:04Z",
+          "completed_at": "2026-12-03T04:42:08Z"
+        },
+        {
+          "number": 4,
+          "name": "Verify source and record build environment",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T04:42:08Z",
+          "completed_at": "2026-12-03T04:42:23Z"
+        },
+        {
+          "number": 5,
+          "name": "Locked Release build, smoke tests and SHA-256",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T04:42:23Z",
+          "completed_at": "2026-12-03T04:52:15Z"
+        },
+        {
+          "number": 6,
+          "name": "Upload native Release checksums before the test suite",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T04:52:15Z",
+          "completed_at": "2026-12-03T04:52:16Z"
+        },
+        {
+          "number": 7,
+          "name": "Source asset policy",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T04:52:16Z",
+          "completed_at": "2026-12-03T04:53:01Z"
+        },
+        {
+          "number": 8,
+          "name": "Core regressions",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T04:53:01Z",
+          "completed_at": "2026-12-03T05:06:44Z"
+        },
+        {
+          "number": 9,
+          "name": "Clippy with default features",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T05:06:44Z",
+          "completed_at": "2026-12-03T05:09:03Z"
+        },
+        {
+          "number": 10,
+          "name": "Clippy with all features",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T05:09:03Z",
+          "completed_at": "2026-12-03T05:10:07Z"
+        },
+        {
+          "number": 11,
+          "name": "Rustfmt check",
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-12-03T05:10:07Z",
+          "completed_at": "2026-12-03T05:11:38Z"
+        },
+        {
+          "number": 12,
+          "name": "Verify the Cargo runner timeout and exit reporting",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T05:11:38Z",
+          "completed_at": "2026-12-03T05:11:40Z"
+        },
+        {
+          "number": 13,
+          "name": "Full workspace tests",
+          "status": "completed",
+          "conclusion": "failure",
+          "started_at": "2026-12-03T05:11:40Z",
+          "completed_at": "2026-12-03T05:49:12Z"
+        },
+        {
+          "number": 14,
+          "name": "Upload verification summaries",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T05:49:12Z",
+          "completed_at": "2026-12-03T05:49:13Z"
+        },
+        {
+          "number": 27,
+          "name": "Post Check out exact source revision",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T05:49:13Z",
+          "completed_at": "2026-12-03T05:49:14Z"
+        },
+        {
+          "number": 28,
+          "name": "Post Check out workflow driver",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T05:49:14Z",
+          "completed_at": "2026-12-03T05:49:16Z"
+        },
+        {
+          "number": 29,
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-03T05:49:16Z",
+          "completed_at": "2026-12-03T05:49:16Z"
+        }
+      ]
+    },
+    {
+      "id": 144043721252,
+      "name": "Frozen A/B evidence",
+      "status": "completed",
+      "conclusion": "skipped",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47037138314/job/144043721252",
+      "started_at": "2026-12-03T05:49:18Z",
+      "completed_at": "2026-12-03T05:49:18Z",
+      "steps": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15688798818,
+      "name": "verification-current-e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+      "size_in_bytes": 5369,
+      "digest": "sha256:b7f91fce253ad050ef25784e1e876a87ca57f70e25443996898ba703c4b42a14",
+      "expired": false,
+      "expires_at": "2027-01-02T05:49:12Z"
+    },
+    {
+      "id": 15687680571,
+      "name": "build-manifest-current-e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+      "size_in_bytes": 984,
+      "digest": "sha256:0b2cb83ed2b02381980548d3abe786b386930c9e448332fdc519ae846a6a6ed4",
+      "expired": false,
+      "expires_at": "2027-01-02T04:52:16Z"
+    }
+  ]
+}

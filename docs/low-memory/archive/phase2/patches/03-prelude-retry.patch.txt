@@ -1,0 +1,226 @@
+diff --git a/crates/darner-gpu/src/host.rs b/crates/darner-gpu/src/host.rs
+index 0cffca3a8223a654563161fefbee4c3b41685a92..fb993f7017dbaad96ae469f77d0e47e5d9857736 100644
+--- a/crates/darner-gpu/src/host.rs
++++ b/crates/darner-gpu/src/host.rs
+@@ -4485,6 +4485,23 @@ fn make_or_free_and_retry<T>(
+     }
+ }
+ 
++/// Close can return E_OUTOFMEMORY for a command recorded earlier. D3D12 Reset
++/// then returns the same error for the lifetime of that list. Retry once on a
++/// fresh allocator *and* list, keeping their old pair on the retirement path.
++fn record_prelude_with_retry<P>(
++    pair: &mut P, fresh: bool, mut record: impl FnMut(&P, bool) -> windows::core::Result<()>,
++    make: impl FnOnce() -> windows::core::Result<P>, retire: impl FnOnce(P),
++) -> Result<(), (&'static str, windows::core::Error)> {
++    match record(pair, fresh) {
++        Err(e) if e.code() == windows::Win32::Foundation::E_OUTOFMEMORY => {
++            let replacement = make().map_err(|e| ("create a replacement after E_OUTOFMEMORY", e))?;
++            retire(std::mem::replace(pair, replacement));
++            record(pair, true).map_err(|e| ("record on a fresh list after E_OUTOFMEMORY", e))
++        }
++        other => other.map_err(|e| ("record", e)),
++    }
++}
++
+ /// Upload buffers made on the second try ([`make_or_free_and_retry`]).
+ static UPLOAD_RETRIED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ 
+@@ -8783,22 +8800,22 @@ impl Host {
+         list
+     }
+ 
+-    /// An allocator and a closed list for a prelude.
+-    fn make_prelude(&self) -> Option<Prelude> {
+-        // SAFETY: plain object creation.
+-        let made: windows::core::Result<Prelude> = unsafe {
+-            (|| {
+-                let allocator: ID3D12CommandAllocator =
+-                    self.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
+-                let list: ID3D12GraphicsCommandList =
+-                    self.device
+-                        .CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)?;
+-                list.Close()?;
+-                Ok((allocator, list))
+-            })()
+-        };
++    /// An allocator and a closed list. A recovery replaces one held pair.
++    fn create_prelude(&self) -> windows::core::Result<Prelude> {
+         LISTS[1].fetch_add(1, Ordering::Relaxed);
+-        match made {
++        // SAFETY: plain object creation.
++        unsafe {
++            let allocator: ID3D12CommandAllocator =
++                self.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
++            let list: ID3D12GraphicsCommandList =
++                self.device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)?;
++            list.Close()?;
++            Ok((allocator, list))
++        }
++    }
++
++    fn make_prelude(&self) -> Option<Prelude> {
++        match self.create_prelude() {
+             Ok(prelude) => {
+                 PRELUDES_ALIVE.fetch_add(1, Ordering::Relaxed);
+                 Some(prelude)
+@@ -13791,17 +13808,17 @@ impl HostList {
+             let kept = if prelude_pool() { PRELUDES.lock().unwrap_or_else(|e| e.into_inner()).pop() } else { None };
+             *held = kept.or_else(|| host().and_then(|h| h.make_prelude()).map(|p| (p, now_ms())));
+         }
+-        let Some(((allocator, list), made)) = held.as_mut() else {
++        let Some((pair, made)) = held.as_mut() else {
+             fail(format_args!("no host list for a state prelude"));
+         };
+         // (`DARNER_ALLOCATOR_TRIM=1`: an old allocator is taken anew here,
+         // before the prelude records again; memory stack by skornuta,
+         // skornuta/victory-memory-stack 57fb136, GPL-3.0.)
+-        let fresh = allocator_refresh(allocator, made, &ALLOCATOR_TRIMS[1]);
++        let fresh = allocator_refresh(&mut pair.0, made, &ALLOCATOR_TRIMS[1]);
+         // SAFETY (the closure's): the prelude is not executing (every
+         // submission is waited for); the textures are live. A fresh
+         // allocator is new and empty.
+-        let record = |allocator: &ID3D12CommandAllocator, list: &ID3D12GraphicsCommandList, fresh: bool| unsafe {
++        let record = |(allocator, list): &Prelude, fresh: bool| unsafe {
+             (if fresh { Ok(()) } else { allocator.Reset() }).and_then(|()| {
+                 list.Reset(allocator, None)?;
+                 let timed = crate::cardmeter::begin(list, crate::cardmeter::Kind::Own(crate::cardmeter::Own::Prelude));
+@@ -13842,44 +13859,37 @@ impl HostList {
+                 list.Close()
+             })
+         };
+-        let mut recorded = record(allocator, list, fresh);
+-        // Out of video memory (the PC's memory shared with the card at the
+-        // system's budget, as on an 8 GB card with 16 GB of RAM): the spares
+-        // no list holds are freed and the prelude is recorded once more, on
+-        // a new allocator, before the run is given up.
+-        if let Err(e) = &recorded
+-            && e.code() == windows::Win32::Foundation::E_OUTOFMEMORY
+-        {
+-            let freed = free_all_spares();
++        let mut freed = None;
++        let recorded = record_prelude_with_retry(pair, fresh, record, || {
++            let bytes = free_all_spares();
+             for (upload, _) in &plan.uploads {
+                 upload.staging().unrecord_detile(plan.submission);
+             }
+             for staging in &plan.detiles {
+                 staging.unrecord_detile(plan.submission);
+             }
+-            // SAFETY: plain object creation.
+-            let again: windows::core::Result<ID3D12CommandAllocator> = host()
+-                .ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))
+-                .and_then(|h| unsafe { h.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT) });
+-            if let Ok(again) = again {
+-                retire(std::mem::replace(allocator, again));
+-                *made = now_ms();
+-                recorded = record(allocator, list, true);
+-                let times = PRELUDE_RETRIED.fetch_add(1, Ordering::Relaxed) + 1;
+-                if times.is_power_of_two() {
+-                    tracing::warn!(
+-                        freed_mb = freed >> 20,
+-                        times,
+-                        ok = recorded.is_ok(),
+-                        "a host state prelude refused for want of memory (0x8007000E) was recorded again on a new allocator once the spares were freed"
+-                    );
+-                }
++            let replacement = host()
++                .ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))?
++                .create_prelude()?;
++            *made = now_ms();
++            freed = Some(bytes);
++            Ok(replacement)
++        }, retire);
++        if let Some(bytes) = freed {
++            let times = PRELUDE_RETRIED.fetch_add(1, Ordering::Relaxed) + 1;
++            if times.is_power_of_two() {
++                tracing::warn!(
++                    freed_mb = bytes >> 20,
++                    times,
++                    ok = recorded.is_ok(),
++                    "a host state prelude refused for want of memory (0x8007000E) was tried on a fresh allocator and list"
++                );
+             }
+         }
+-        if let Err(e) = recorded {
+-            fail(format_args!("a host state prelude did not record ({e})"));
++        if let Err((operation, e)) = recorded {
++            fail(format_args!("a host state prelude did not {operation} ({e})"));
+         }
+-        list.cast().ok()
++        pair.1.cast().ok()
+     }
+ 
+     /// Notes what the command about to be recorded does, as a marker
+@@ -21348,6 +21358,42 @@ mod trail {
+ mod spare {
+     use super::{Spare, make_or_free_and_retry};
+ 
++    #[test]
++    fn prelude_close_oom_replays_once_on_a_fresh_pair() {
++        use windows::Win32::Foundation::{E_INVALIDARG, E_OUTOFMEMORY};
++        use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_REMOVED};
++        use windows::core::Error;
++        let mut pair = (1, 7);
++        let mut records = Vec::new();
++        let mut retired = Vec::new();
++        let result = super::record_prelude_with_retry(&mut pair, false, |&p, fresh| {
++            records.push((p, fresh));
++            // A list whose Close failed also fails every later Reset.
++            if p.1 == 7 { Err(Error::from(E_OUTOFMEMORY)) } else { Ok(()) }
++        }, || Ok((2, 8)), |old| retired.push(old));
++        assert!(result.is_ok());
++        assert_eq!(records, [((1, 7), false), ((2, 8), true)]);
++        assert_eq!(pair, (2, 8));
++        assert_eq!(retired, [(1, 7)]);
++
++        for code in [E_INVALIDARG, DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_HUNG] {
++            let result = super::record_prelude_with_retry(&mut pair, false, |_, _| Err(Error::from(code)),
++                || panic!("only OOM retries"), |_| panic!("still held"));
++            assert_eq!(result.unwrap_err().1.code(), code);
++        }
++        let result = super::record_prelude_with_retry(&mut pair, false, |_, _| Err(Error::from(E_OUTOFMEMORY)),
++            || Err(Error::from(DXGI_ERROR_DEVICE_REMOVED)), |_| panic!("no replacement"));
++        assert_eq!(result.unwrap_err().1.code(), DXGI_ERROR_DEVICE_REMOVED);
++        assert_eq!(pair, (2, 8));
++        let mut attempts = 0;
++        let result = super::record_prelude_with_retry(&mut pair, false, |_, _| {
++            attempts += 1;
++            Err(Error::from(E_OUTOFMEMORY))
++        }, || Ok((3, 9)), |_| {});
++        assert_eq!(result.unwrap_err().1.code(), E_OUTOFMEMORY);
++        assert_eq!(attempts, 2);
++    }
++
+     /// Refused for want of memory, a buffer is asked again once memory was
+     /// given back; not when none was, nor after another refusal (#944).
+     #[test]
+diff --git a/docs/low-memory/phase2/pr/prelude-retry.md b/docs/low-memory/phase2/pr/prelude-retry.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..5edd64a1aeb07055d94ab251aedcc6e1642d11e8
+--- /dev/null
++++ b/docs/low-memory/phase2/pr/prelude-retry.md
+@@ -0,0 +1,23 @@
++# [pr-fix][memory][rendering] Replay a state prelude on a fresh command list after E_OUTOFMEMORY
++
++## What it changes
++
++A state prelude can accumulate a recording error that D3D12 reports at Close. The existing recovery freed spare resources and replaced the allocator, then reset the same failed list. D3D12 specifies that every reset of a list whose close failed returns the original error. [ID3D12GraphicsCommandList::Reset](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-reset#remarks)
++
++Replace the allocator and list together for the existing single OOM retry. Keep the old pair on the submission retirement queue and replay the original prelude plan. Failure to create the replacement or record the retry reports the failing recovery operation and its HRESULT. Device loss and other errors go straight to the existing failure path.
++
++## How it was tested
++
++- Base `43eaf14`. In a deterministic model of the documented Close/Reset contract, the base selected allocator/list IDs `(1,7) → (2,7)` and returned `0x8007000E` again. The fixed recorder selected `(1,7) → (2,8)`, retired the original pair and completed the replay.
++- `cargo test --target x86_64-pc-windows-msvc --locked -p darner-gpu --lib prelude_close_oom_replays_once_on_a_fresh_pair` passed under Wine with Rust 1.98.1. The test injects the first close failure, repeated OOM, failure to create a replacement, invalid arguments, device removal and device hang.
++- The test uses synthetic handles and HRESULTs. Native D3D12 recovery latency, submission correctness on the target driver and gameplay frame times still require a Windows run.
++
++## Checklist
++
++- [x] One recovery change and its regression.
++- [x] Source and synthetic tests follow the asset policy.
++- Depends on: none.
++
++## Checked for overlap
++
++The CodeFloe search for state preludes and OOM found crash reports including #53, #170 and #249. Their hardware causes remain unconfirmed. No matching prelude pair replacement was found.

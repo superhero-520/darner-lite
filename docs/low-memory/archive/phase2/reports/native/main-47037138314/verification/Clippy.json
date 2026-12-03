@@ -1,0 +1,13 @@
+{
+  "role": "current",
+  "sha": "e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+  "stage": "Clippy",
+  "checks": [
+    {
+      "name": "clippy",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 136.99
+    }
+  ]
+}

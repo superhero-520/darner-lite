@@ -1,0 +1,128 @@
+From 5c83cedcd32362e0cf35e6eefca6e633f23494f8 Mon Sep 17 00:00:00 2001
+From: super hero <z2899098182@gmail.com>
+Date: Thu, 3 Dec 2026 10:36:40 +0800
+Subject: [PATCH] Release unissued ahead buffers under critical commit pressure
+
+---
+ crates/darner-gpu/src/ahead.rs | 72 +++++++++++++++++++++++++++++++---
+ 1 file changed, 67 insertions(+), 5 deletions(-)
+
+diff --git a/crates/darner-gpu/src/ahead.rs b/crates/darner-gpu/src/ahead.rs
+index 03c9ca9..4dca348 100644
+--- a/crates/darner-gpu/src/ahead.rs
++++ b/crates/darner-gpu/src/ahead.rs
+@@ -187,14 +187,43 @@ fn card_keep(floor: usize, taken: &[usize], most: usize) -> usize {
+     busiest.saturating_mul(2).max(floor).min(most.max(floor))
+ }
+ 
+-fn trim_idle<T>(pool: &Mutex<Vec<T>>, keep: usize) {
++fn trim_idle<T>(pool: &Mutex<Vec<T>>, keep: usize) -> usize {
+     let gone = {
+         let mut pool = pool.lock().unwrap_or_else(|e| e.into_inner());
+-        let keep = keep.min(pool.len());
+-        pool.split_off(keep)
++        if keep == 0 {
++            std::mem::take(&mut *pool)
++        } else {
++            let keep = keep.min(pool.len());
++            pool.split_off(keep)
++        }
+     };
+     // Release COM resources outside the lock. These have never been handed to a title list.
++    let count = gone.len();
+     drop(gone);
++    count
++}
++
++// Look before the full-store sleep as well as before a refill. Idle stores need at most one
++// look per pause, while each allocation pass still sees a fresh E_OUTOFMEMORY notification.
++const PRESSURE_PAUSE: Duration = Duration::from_millis(200);
++
++fn trim_on_critical<S, C>(
++    shared: &Mutex<Vec<S>>, card: &Mutex<Vec<C>>, filling: bool, checked: &mut Option<Instant>,
++    now: Instant, critical: impl FnOnce() -> bool,
++) -> bool {
++    if !filling && checked.is_some_and(|at| now - at < PRESSURE_PAUSE) {
++        return false;
++    }
++    *checked = Some(now);
++    if !critical() {
++        return false;
++    }
++    let shared = trim_idle(shared, 0);
++    let card = trim_idle(card, 0);
++    if shared + card > 0 {
++        tracing::info!(shared, card, "idle buffers of 64 KiB made ahead released under critical commit pressure");
++    }
++    true
+ }
+ 
+ /// A buffer of [`SIZE`] in the card's memory, if [`CARD_WANTED`] is already set and one is
+@@ -259,6 +288,7 @@ fn fill() {
+     let mut ram_high = false;
+     let mut card_high = false;
+     let mut sampled = None::<std::time::Instant>;
++    let mut commit_checked = None;
+     let mut shared_retry = RetryGate::default();
+     let mut card_retry = RetryGate::default();
+     // (`DARNER_AHEAD_CARD_KEEP`: what the card's store keeps, once the first
+@@ -319,6 +349,12 @@ fn fill() {
+             shared < want && !ram_high,
+             card < card_want && card_room && !ram_high && !card_high,
+         );
++        if trim_on_critical(
++            &SHARED, &CARD, more_shared || more_card, &mut commit_checked, Instant::now(), crate::residency::critical_commit,
++        ) {
++            std::thread::sleep(PRESSURE_PAUSE);
++            continue;
++        }
+         if !more_shared && !more_card {
+             if !said && shared >= want && (card >= want || !card_room) && card_wanted {
+                 said = true;
+@@ -344,8 +380,8 @@ fn fill() {
+         // commit reach its cap in ~95 s of world load (issue #1520). What is
+         // there keeps being served; the loop comes back once the pressure is
+         // gone.
+-        if crate::residency::pressured() || crate::residency::critical_commit() {
+-            std::thread::sleep(std::time::Duration::from_millis(200));
++        if crate::residency::pressured() {
++            std::thread::sleep(PRESSURE_PAUSE);
+             continue;
+         }
+         let try_shared = shared_retry.ready(more_shared, Instant::now());
+@@ -423,6 +459,32 @@ mod tests {
+         trim_idle(&pool, 0);
+         assert!(pool.lock().unwrap().is_empty());
+     }
++
++    #[test]
++    fn full_stores_release_only_unissued_buffers_when_commit_turns_critical() {
++        let owner = std::sync::Arc::new(());
++        let shared = Mutex::new(vec![owner.clone(); 512]);
++        let card = Mutex::new(vec![owner.clone(); 512]);
++        let borrowed = card.lock().unwrap().pop().unwrap();
++        card.lock().unwrap().push(owner.clone());
++        let start = Instant::now();
++        let mut checked = None;
++        assert!(!trim_on_critical(&shared, &card, false, &mut checked, start, || false));
++        assert!(!trim_on_critical(&shared, &card, false, &mut checked, start, || panic!("idle poll repeated")));
++        assert_eq!(shared.lock().unwrap().len(), 512);
++        assert_eq!(card.lock().unwrap().len(), 512);
++
++        let due = start + PRESSURE_PAUSE;
++        assert!(trim_on_critical(&shared, &card, false, &mut checked, due, || true));
++        assert!(shared.lock().unwrap().is_empty());
++        assert!(card.lock().unwrap().is_empty());
++        assert_eq!(std::sync::Arc::strong_count(&owner), 2);
++        drop(borrowed);
++        assert_eq!(std::sync::Arc::strong_count(&owner), 1);
++        // A refill checks immediately, even within the idle sampling interval.
++        assert!(trim_on_critical(&shared, &card, true, &mut checked, due, || true));
++        assert!(!trim_on_critical(&shared, &card, true, &mut checked, due, || false));
++    }
+ }
+ 
+ #[cfg(test)]
+-- 
+2.56.1
+

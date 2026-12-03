@@ -1,0 +1,26 @@
+{
+  "role": "current",
+  "sha": "361988281f2ee3961ad81dfd4c885aac98a77c07",
+  "stage": "Source",
+  "checks": [],
+  "repository": "superhero-520/darner-lite",
+  "driverSha": "361988281f2ee3961ad81dfd4c885aac98a77c07",
+  "runId": "47031785024",
+  "image": "win22",
+  "imageVersion": "20261123.376.1",
+  "os": "10.0.20348.0",
+  "target": "x86_64-pc-windows-msvc",
+  "rustc": [
+    "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "binary: rustc",
+    "commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985",
+    "commit-date: 2026-09-01",
+    "host: x86_64-pc-windows-msvc",
+    "release: 1.98.1",
+    "LLVM version: 22.1.8"
+  ],
+  "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+  "msvc": "14.44.35207",
+  "windowsSdk": "10.0.26100.0\\",
+  "lockSha256": "AF62B5918EF7F80CF530608D85A3B5CE41CE04B0029FE888F5E407B504592A4E"
+}

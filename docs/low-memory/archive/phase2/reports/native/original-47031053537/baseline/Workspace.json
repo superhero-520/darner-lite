@@ -1,0 +1,247 @@
+{
+  "role": "baseline",
+  "sha": "68cb7c85677733919455b75e8c8ea06821ea3177",
+  "stage": "Workspace",
+  "checks": [
+    {
+      "name": "workspace",
+      "status": "failed",
+      "exitCode": 101,
+      "seconds": 1923.65,
+      "failedTests": [
+        "emit::bitcode::opt::tests::hw_tests::split_lds_wave32_read_after_read_barrier_coalescing_and_parity",
+        "emit::ds_permute_tests::ds_nop_executes_without_lds_on_hardware_and_warp",
+        "emit::host::tests::empty_root_constants_bind_zero_in_draw_and_dispatch",
+        "emit::intersect_tests::a_node_test_that_answers_no_hit_reads_nothing_on_hardware_and_warp",
+        "emit::intersect_tests::the_32_bit_node_test_in_a_host_buffer_matches_the_reference_on_the_card",
+        "emit::intersect_tests::the_32_bit_node_test_over_title_memory_matches_the_reference_on_the_card",
+        "emit::intersect_tests::the_64_bit_node_test_in_a_host_buffer_matches_the_reference_on_the_card",
+        "emit::intersect_tests::the_64_bit_node_test_over_title_memory_matches_the_reference_on_the_card",
+        "emit::rayquery_tests::a_ray_query_program_validates_and_makes_a_pipeline_on_warp",
+        "emit::valu_tests::a_branch_to_fallthrough_keeps_both_values_at_a_join",
+        "emit::valu_tests::a_buffer_atomic_addition_of_negated_data_runs_on_the_card",
+        "emit::valu_tests::add_scc_carry_in_table_and_code_addresses_runs_on_host",
+        "emit::valu_tests::bfe_signed_and_unsigned_match_rdna2",
+        "emit::valu_tests::cbv_byte_and_halfword_loads_read_the_addressed_bytes",
+        "emit::valu_tests::cost_checks::a_maximum_with_a_constant_that_is_not_zero_leaves_out_the_test_for_two_zeros",
+        "emit::valu_tests::cost_checks::a_run_of_float_math_stores_the_same_bits_with_every_rewrite",
+        "emit::valu_tests::cost_checks::the_median_of_a_value_and_two_constants_is_a_clamp",
+        "emit::valu_tests::cube_array_gather_and_resinfo_match_rdna2",
+        "emit::valu_tests::cube_array_samples_layers_faces_and_clamped_ids",
+        "emit::valu_tests::cube_samples_bare_faces_on_plain_cube_view",
+        "emit::valu_tests::cvt_16bit_int_from_f16_saturates_and_honors_modifiers",
+        "emit::valu_tests::ds_min_max_f32_are_atomic_across_waves",
+        "emit::valu_tests::f16_max_and_min_order_negative_zero_below_positive_zero",
+        "emit::valu_tests::f16_omod_applies_before_clamp",
+        "emit::valu_tests::global_loads_keep_each_lanes_offset_after_exec_is_restored",
+        "emit::valu_tests::inline_float_constants_read_as_doubles_in_64_bit_operands",
+        "emit::valu_tests::ldexp_keeps_every_factor_normal",
+        "emit::valu_tests::max_and_min_order_negative_zero_below_positive_zero",
+        "emit::valu_tests::normalized_buffer_formats_load_correctly_rounded_quotients",
+        "emit::valu_tests::normalized_buffer_formats_load_their_ends_exactly",
+        "emit::valu_tests::normalized_codes_truncate_back_to_themselves",
+        "emit::valu_tests::packed_add_selects_halves_of_inline_constants",
+        "emit::valu_tests::scalar_absolute_difference_wraps_and_sets_scc",
+        "emit::valu_tests::scalar_min_max_pass_the_comparison_to_conditional_select",
+        "emit::valu_tests::scalar_pack_joins_two_halves",
+        "emit::valu_tests::scalar_quad_masks_pack_nibbles_and_set_scc",
+        "emit::valu_tests::scalar_sign_extension_takes_the_low_byte_or_half",
+        "emit::valu_tests::scalar_wide_bit_operations_fill_both_dwords",
+        "emit::valu_tests::sdwa_16bit_dst_unused_sext_sign_extends_word0",
+        "emit::valu_tests::signed_64_bit_operands_sign_extend_their_literal",
+        "emit::valu_tests::sixteen_bit_multiply_add_reads_the_selected_halves",
+        "emit::valu_tests::tbuffer_d16_loads_pack_two_channels_per_dword",
+        "emit::valu_tests::three_xor_swap_tracks_table_through_vcc_and_64bit_pair",
+        "emit::valu_tests::v_cmp_class_f16_matches_rdna2",
+        "emit::valu_tests::v_cmp_class_f32_matches_rdna2",
+        "emit::valu_tests::v_cmp_lg_is_false_for_nan",
+        "emit::valu_tests::v_cvt_f16_u16_and_i16_widen_the_integer_first",
+        "emit::valu_tests::v_cvt_f32_f64_matches_ieee754",
+        "emit::valu_tests::v_cvt_norm_i16_and_u16_f16_round_the_exact_product",
+        "emit::valu_tests::v_cvt_off_f32_i4_uses_the_signed_low_nibble",
+        "emit::valu_tests::v_cvt_rpi_i32_f32_rounds_without_an_intermediate_f32_sum",
+        "emit::valu_tests::v_cvt_u16_and_i16_f16_saturate",
+        "emit::valu_tests::v_fract_f16_never_returns_one",
+        "emit::valu_tests::v_fract_f32_never_returns_one",
+        "emit::valu_tests::v_mad_u64_u32_matches_its_definition",
+        "emit::valu_tests::v_med3_f16_matches_rdna2_with_nan",
+        "emit::valu_tests::v_med3_f32_matches_rdna2_with_nan",
+        "emit::valu_tests::v_min3_max3_med3_integer_forms_match_rdna2",
+        "emit::valu_tests::v_mov_and_cndmask_b32_modifiers_are_bitwise",
+        "emit::valu_tests::v_sin_and_v_cos_f16_reduce_large_turns",
+        "emit::valu_tests::v_sin_and_v_cos_f32_reduce_large_turns",
+        "emit::valu_tests::whole_wave_sections_keep_rounding_mode_changes",
+        "emit::waterfall_tests::lanes_sample_the_entry_their_offset_names_in_the_console_waterfall",
+        "emit::waterfall_tests::lanes_sample_their_own_texture_in_a_waterfall_narrowed_by_v_cmpx",
+        "emit::waterfall_tests::sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders",
+        "emit::wave64_tests::lds_shared_atomic_add_producer_executes_wave32_on_hardware"
+      ],
+      "testGroups": [
+        {
+          "ignored": 1,
+          "passed": 106,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 2,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 2,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 3,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 30,
+          "failed": 0
+        },
+        {
+          "ignored": 7,
+          "passed": 87,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 67,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 1,
+          "failed": 0
+        },
+        {
+          "ignored": 14,
+          "passed": 480,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 2,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 89,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 2,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 2,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 36,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 15,
+          "failed": 0
+        },
+        {
+          "ignored": 15,
+          "passed": 490,
+          "failed": 66
+        },
+        {
+          "ignored": 0,
+          "passed": 9,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 5,
+          "failed": 0
+        },
+        {
+          "ignored": 1,
+          "passed": 5,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 7,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        },
+        {
+          "ignored": 0,
+          "passed": 0,
+          "failed": 0
+        }
+      ],
+      "failedTargets": [
+        "-p darner-gpu --lib",
+        "-p darner-shader --lib"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,444 @@
+{
+  "archives": {
+    "artifact:15684074592": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 8
+    },
+    "artifact:15684414945": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 8
+    },
+    "artifact:15685869264": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 8
+    },
+    "artifact:15686351695": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 2
+    },
+    "artifact:15686351695!darner-lite-local-build-kit.zip": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 4
+    },
+    "artifact:15686402531": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 8
+    },
+    "artifact:15686460966": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 1
+    },
+    "artifact:15686528179": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 8
+    },
+    "artifact:15686840440": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 8
+    },
+    "artifact:15686920035": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 2
+    },
+    "artifact:15687680571": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 2
+    },
+    "artifact:15688125656": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 7
+    },
+    "artifact:15688798818": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 8
+    },
+    "git:533bdc6da501e4ed836d2656c215068288e37980:patches/round1.bundle": {
+      "exact_bytes": false,
+      "kind": "bundle",
+      "prerequisites": [
+        "68cb7c85677733919455b75e8c8ea06821ea3177"
+      ],
+      "transmitted_objects": 55
+    },
+    "git:a2e521d409e913bd90f7d74cbd46193da4eb49f7:patches/round1-962e4b2.bundle": {
+      "exact_bytes": false,
+      "kind": "bundle",
+      "prerequisites": [
+        "962e4b2e0fb94bbbd4994ca5b94e342a52ba01fc"
+      ],
+      "transmitted_objects": 34
+    },
+    "git:d8ab0285b48326fb5bd574725789aa26896ad602:darner-lite-local-build-kit.zip": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 4
+    },
+    "local:Darner-low-memory-github.bundle": {
+      "exact_bytes": true,
+      "kind": "bundle",
+      "prerequisites": [],
+      "transmitted_objects": 3646
+    },
+    "local:Darner-low-memory-github.bundle!533bdc6da501e4ed836d2656c215068288e37980": {
+      "exact_bytes": false,
+      "kind": "bundle",
+      "prerequisites": [
+        "68cb7c85677733919455b75e8c8ea06821ea3177"
+      ],
+      "transmitted_objects": 55
+    },
+    "local:Darner-low-memory-github.bundle!a2e521d409e913bd90f7d74cbd46193da4eb49f7": {
+      "exact_bytes": false,
+      "kind": "bundle",
+      "prerequisites": [
+        "962e4b2e0fb94bbbd4994ca5b94e342a52ba01fc"
+      ],
+      "transmitted_objects": 34
+    },
+    "local:Darner-low-memory-round1.zip": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 82
+    },
+    "local:Darner-low-memory-round1.zip!darner-review/patches/round1-962e4b2.bundle": {
+      "exact_bytes": false,
+      "kind": "bundle",
+      "prerequisites": [
+        "962e4b2e0fb94bbbd4994ca5b94e342a52ba01fc"
+      ],
+      "transmitted_objects": 34
+    },
+    "local:Darner-low-memory-round1.zip!darner-review/patches/round1.bundle": {
+      "exact_bytes": false,
+      "kind": "bundle",
+      "prerequisites": [
+        "68cb7c85677733919455b75e8c8ea06821ea3177"
+      ],
+      "transmitted_objects": 55
+    },
+    "local:darner-lite-local-build-kit.zip": {
+      "exact_bytes": false,
+      "kind": "zip",
+      "members": 4
+    },
+    "local:darner-lite-phase2-source-delta.bundle": {
+      "exact_bytes": false,
+      "kind": "bundle",
+      "prerequisites": [
+        "79500ecb5a5f17d9a100df747d27a2873da6d5b5"
+      ],
+      "transmitted_objects": 102
+    }
+  },
+  "artifacts": [
+    {
+      "exact_bytes": false,
+      "files": [
+        "Clippy.json",
+        "ClippyAll.json",
+        "Core.json",
+        "Format.json",
+        "Policy.json",
+        "Release.json",
+        "Source.json",
+        "Workspace.json"
+      ],
+      "id": 15688798818,
+      "name": "verification-current-e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+      "sha256": "b7f91fce253ad050ef25784e1e876a87ca57f70e25443996898ba703c4b42a14"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "Bench.json",
+        "Clippy.json",
+        "ClippyAll.json",
+        "Patches.json",
+        "Release.json",
+        "ReviewCore.json",
+        "Source.json"
+      ],
+      "id": 15688125656,
+      "name": "phase2-674e7a5d18b47bf9b19777a2fb0d5ddde105b437",
+      "sha256": "11ff51558938611867b0ec810dfdae46eb626ef1e33200de0a193fc450bc99b3"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "Release.json",
+        "Source.json"
+      ],
+      "id": 15687680571,
+      "name": "build-manifest-current-e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+      "sha256": "0b2cb83ed2b02381980548d3abe786b386930c9e448332fdc519ae846a6a6ed4"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "Release.json",
+        "Source.json"
+      ],
+      "id": 15686920035,
+      "name": "build-manifest-current-bc9e2447fc84ca8ac9220777f92716ac6c8edc09",
+      "sha256": "46e02bf5230aa840329e2b4c4edfae5cea554fd0d02ff15dcb53da83701e1215"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "Clippy.json",
+        "ClippyAll.json",
+        "Core.json",
+        "Format.json",
+        "Policy.json",
+        "Release.json",
+        "Source.json",
+        "Workspace.json"
+      ],
+      "id": 15686840440,
+      "name": "verification-candidate-48462cedd2d9c1f7d26aa758cebb784ab62d2efe",
+      "sha256": "dd8a5d79711348471c03646705178bfa99325d6b36ab296561bff18a71eb2260"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "Clippy.json",
+        "ClippyAll.json",
+        "Core.json",
+        "Format.json",
+        "Policy.json",
+        "Release.json",
+        "Source.json",
+        "Workspace.json"
+      ],
+      "id": 15686528179,
+      "name": "verification-current-2b892a28eb8a892aa08e45967d2a297a60a4677d",
+      "sha256": "49a0c060db724192d20889e1bc6b1f70040b8892e0ce8e0c19c6d8346684d433"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "gpu-diagnostics.json"
+      ],
+      "id": 15686460966,
+      "name": "gpu-diagnostics-native-current-361988281f2ee3961ad81dfd4c885aac98a77c07",
+      "sha256": "746ec473d3247cba0f6c4037f9ddf3edfcba4c4549aaf01631ed472b1a0b3fc2"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "Clippy.json",
+        "ClippyAll.json",
+        "Core.json",
+        "Format.json",
+        "Policy.json",
+        "Release.json",
+        "Source.json",
+        "Workspace.json"
+      ],
+      "id": 15686402531,
+      "name": "verification-baseline-68cb7c85677733919455b75e8c8ea06821ea3177",
+      "sha256": "379dbeb5e5d58f88c5fcacaa8f7a615b92af37d980d8c9f6d4bef53ec54299de"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "build-kit-SHA256SUMS.txt",
+        "darner-lite-local-build-kit.zip"
+      ],
+      "id": 15686351695,
+      "name": "darner-lite-local-build-kit",
+      "sha256": "e8e4f6de1589e0facca65aac2da32914fa5386b56c45052c4186570fa8c330cf"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "Clippy.json",
+        "ClippyAll.json",
+        "Core.json",
+        "Format.json",
+        "Policy.json",
+        "Release.json",
+        "Source.json",
+        "Workspace.json"
+      ],
+      "id": 15685869264,
+      "name": "verification-baseline-68cb7c85677733919455b75e8c8ea06821ea3177",
+      "sha256": "cbe4ac857243f341ed25d2d90df4ffd3b26c8e8aed6c88c75b246bf2d31154d7"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "Clippy.json",
+        "ClippyAll.json",
+        "Core.json",
+        "Format.json",
+        "Policy.json",
+        "Release.json",
+        "Source.json",
+        "Workspace.json"
+      ],
+      "id": 15684414945,
+      "name": "verification-candidate-48462cedd2d9c1f7d26aa758cebb784ab62d2efe",
+      "sha256": "710550d5414afd78dfefc46dcfa310d15fcc446054d551479380d76a00a8b434"
+    },
+    {
+      "exact_bytes": false,
+      "files": [
+        "Clippy.json",
+        "ClippyAll.json",
+        "Core.json",
+        "Format.json",
+        "Policy.json",
+        "Release.json",
+        "Source.json",
+        "Workspace.json"
+      ],
+      "id": 15684074592,
+      "name": "verification-current-361988281f2ee3961ad81dfd4c885aac98a77c07",
+      "sha256": "e60800bba52fdfd8a7a71b327c71a95bcbb70f862a1683870fb7b84ffb9555b5"
+    }
+  ],
+  "known_sha256": "1f1d4760419202bb5672f0c428ce51e456b5d08fbaec8f371d043fd94e01c36b",
+  "local_packages": {
+    "Darner-low-memory-github.bundle": {
+      "exact_bytes": true,
+      "sha256": "20cff315e2e56bcf492153dd3dc6ab92def54026254a8193d321bab829cbdab6"
+    },
+    "Darner-low-memory-round1.zip": {
+      "exact_bytes": false,
+      "sha256": "765259996fe615872dec19e7bbf6f32b7ad2f8570d945887a156713ed82bb00d"
+    },
+    "darner-lite-local-build-kit.zip": {
+      "exact_bytes": false,
+      "sha256": "19f9df89238549a770daece6ce873c2687cd3d96fb3cf87d7218d5913e67ad8f"
+    },
+    "darner-lite-phase2-source-delta.bundle": {
+      "exact_bytes": false,
+      "sha256": "a33e4b47130b2ca3630aa562fe07a4e01a268fc4dc697c8c0df15f664a4c8b41"
+    }
+  },
+  "refs": [
+    {
+      "commits": 1,
+      "reachable_hits": [],
+      "ref": "refs/heads/experiment/rt-fault-protocol",
+      "sha": "bd547af03362e15531c2aedf98483cd12ad49c25",
+      "tip_paths": []
+    },
+    {
+      "commits": 322,
+      "reachable_hits": [
+        "1e548501764588b06e2ed47aa7fed263cd797f3b"
+      ],
+      "ref": "refs/heads/main",
+      "sha": "e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+      "tip_paths": [
+        "crates/darner-formats/src/bcpack-tables.bin"
+      ]
+    },
+    {
+      "commits": 285,
+      "reachable_hits": [
+        "1e548501764588b06e2ed47aa7fed263cd797f3b"
+      ],
+      "ref": "refs/heads/perf/low-memory-round1",
+      "sha": "48462cedd2d9c1f7d26aa758cebb784ab62d2efe",
+      "tip_paths": [
+        "crates/darner-formats/src/bcpack-tables.bin"
+      ]
+    },
+    {
+      "commits": 298,
+      "reachable_hits": [
+        "1e548501764588b06e2ed47aa7fed263cd797f3b"
+      ],
+      "ref": "refs/heads/perf/low-memory-round1-962e4b2",
+      "sha": "73c2124c0106292b0267b76ccdbb097597665255",
+      "tip_paths": [
+        "crates/darner-formats/src/bcpack-tables.bin"
+      ]
+    },
+    {
+      "commits": 281,
+      "reachable_hits": [
+        "1e548501764588b06e2ed47aa7fed263cd797f3b"
+      ],
+      "ref": "refs/heads/perf/review-ahead",
+      "sha": "5c83cedcd32362e0cf35e6eefca6e633f23494f8",
+      "tip_paths": [
+        "crates/darner-formats/src/bcpack-tables.bin"
+      ]
+    },
+    {
+      "commits": 281,
+      "reachable_hits": [
+        "1e548501764588b06e2ed47aa7fed263cd797f3b"
+      ],
+      "ref": "refs/heads/perf/review-parked",
+      "sha": "53a45022992ceb30bedaf8b61675878017916ebb",
+      "tip_paths": [
+        "crates/darner-formats/src/bcpack-tables.bin"
+      ]
+    },
+    {
+      "commits": 281,
+      "reachable_hits": [
+        "1e548501764588b06e2ed47aa7fed263cd797f3b"
+      ],
+      "ref": "refs/heads/perf/review-placement",
+      "sha": "01b1e32a6aaf0dcfcd5eab6c0324261a3ef54760",
+      "tip_paths": [
+        "crates/darner-formats/src/bcpack-tables.bin"
+      ]
+    },
+    {
+      "commits": 281,
+      "reachable_hits": [
+        "1e548501764588b06e2ed47aa7fed263cd797f3b"
+      ],
+      "ref": "refs/heads/perf/review-rt-sweep",
+      "sha": "8a4a6d3f11ce92276e7c39edc7601ed064a1d837",
+      "tip_paths": [
+        "crates/darner-formats/src/bcpack-tables.bin"
+      ]
+    },
+    {
+      "commits": 281,
+      "reachable_hits": [
+        "1e548501764588b06e2ed47aa7fed263cd797f3b"
+      ],
+      "ref": "refs/heads/perf/review-shader-key",
+      "sha": "ded69e94d00ab3a501ac640243235b4a4dd42867",
+      "tip_paths": [
+        "crates/darner-formats/src/bcpack-tables.bin"
+      ]
+    },
+    {
+      "commits": 10,
+      "reachable_hits": [],
+      "ref": "refs/heads/review/phase2",
+      "sha": "3202918c0854f9a99088ddd568ce31fd7bc086a6",
+      "tip_paths": []
+    },
+    {
+      "commits": 2,
+      "reachable_hits": [],
+      "ref": "refs/heads/review/round1",
+      "sha": "cc4aa6f12cdae6b36742a6e2c6354063f0cc8936",
+      "tip_paths": []
+    }
+  ]
+}

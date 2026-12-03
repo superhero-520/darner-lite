@@ -1,0 +1,28 @@
+{
+  "role": "baseline",
+  "sha": "68cb7c85677733919455b75e8c8ea06821ea3177",
+  "stage": "Release",
+  "checks": [
+    {
+      "name": "build",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 469.04
+    },
+    {
+      "name": "version",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 0.04
+    },
+    {
+      "name": "help",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 0.01
+    }
+  ],
+  "sha256": "2D5683A3742EE4B7C67E14FA040BF03B53710898D42079D6B428FA4105681802",
+  "bytes": 19964416,
+  "version": "darner 0.1.0"
+}

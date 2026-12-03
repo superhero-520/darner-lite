@@ -1,0 +1,31 @@
+{
+  "role": "baseline",
+  "sha": "68cb7c85677733919455b75e8c8ea06821ea3177",
+  "stage": "Core",
+  "checks": [
+    {
+      "name": "ahead::tests::ram_pressure_has_hysteresis",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 260.75
+    },
+    {
+      "name": "ahead::tests::only_idle_pool_is_trimmed",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 101.08
+    },
+    {
+      "name": "residency::tests::texture_prefetch_follows_commit_with_hysteresis",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 99.21
+    },
+    {
+      "name": "cache::tests::version_bump_invalidates",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 10.46
+    }
+  ]
+}

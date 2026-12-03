@@ -1,0 +1,107 @@
+{
+  "id": 47032649503,
+  "run_attempt": 1,
+  "status": "completed",
+  "conclusion": "success",
+  "head_sha": "ca14a4100e93b297dcd02ce7a77e47192f6460ae",
+  "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47032649503",
+  "created_at": "2026-12-03T04:05:48Z",
+  "updated_at": "2026-12-03T04:38:29Z",
+  "jobs": [
+    {
+      "id": 144001026408,
+      "name": "Windows x64 / powershell",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47032649503/job/144001026408",
+      "started_at": "2026-12-03T04:30:02Z",
+      "completed_at": "2026-12-03T04:30:20Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check out the tested revision",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Frame and memory analysis fixtures",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Paired run and report fixtures",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Check out the tested revision",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 144001026757,
+      "name": "Windows x64 / pwsh",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47032649503/job/144001026757",
+      "started_at": "2026-12-03T04:38:14Z",
+      "completed_at": "2026-12-03T04:38:28Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check out the tested revision",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Frame and memory analysis fixtures",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Paired run and report fixtures",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Check out the tested revision",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "artifacts": []
+}

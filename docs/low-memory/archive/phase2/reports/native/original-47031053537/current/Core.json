@@ -1,0 +1,61 @@
+{
+  "role": "current",
+  "sha": "2b892a28eb8a892aa08e45967d2a297a60a4677d",
+  "stage": "Core",
+  "checks": [
+    {
+      "name": "ahead::tests::ram_pressure_has_hysteresis",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 189.69
+    },
+    {
+      "name": "ahead::tests::only_idle_pool_is_trimmed",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 77.63
+    },
+    {
+      "name": "residency::tests::texture_prefetch_follows_commit_with_hysteresis",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 77.0
+    },
+    {
+      "name": "ahead::tests::full_stores_release_only_unissued_buffers_when_commit_turns_critical",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 76.06
+    },
+    {
+      "name": "pool::tests::parked_pool_only_makes_ahead_the_empty_blocks_it_will_keep",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 74.45
+    },
+    {
+      "name": "memory::tests::replacement_structures_share_the_address_sweep_slot",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 74.6
+    },
+    {
+      "name": "residency::tests::regular_frame_reports_do_not_postpone_the_placement_line",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 75.89
+    },
+    {
+      "name": "cache::tests::version_bump_invalidates",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 7.94
+    },
+    {
+      "name": "cache::tests::hashing_separate_input_slices_keeps_the_contiguous_key",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 0.14
+    }
+  ]
+}

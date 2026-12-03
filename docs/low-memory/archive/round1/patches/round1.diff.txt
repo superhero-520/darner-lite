@@ -1,0 +1,487 @@
+diff --git a/crates/darner-gpu/src/ahead.rs b/crates/darner-gpu/src/ahead.rs
+index 03c9ca9584a3c47879e7d7e2910aa506f06b2217..4dca34899d63f073345ad4c63c4577cafdf20e72 100644
+--- a/crates/darner-gpu/src/ahead.rs
++++ b/crates/darner-gpu/src/ahead.rs
+@@ -187,14 +187,43 @@ fn card_keep(floor: usize, taken: &[usize], most: usize) -> usize {
+     busiest.saturating_mul(2).max(floor).min(most.max(floor))
+ }
+ 
+-fn trim_idle<T>(pool: &Mutex<Vec<T>>, keep: usize) {
++fn trim_idle<T>(pool: &Mutex<Vec<T>>, keep: usize) -> usize {
+     let gone = {
+         let mut pool = pool.lock().unwrap_or_else(|e| e.into_inner());
+-        let keep = keep.min(pool.len());
+-        pool.split_off(keep)
++        if keep == 0 {
++            std::mem::take(&mut *pool)
++        } else {
++            let keep = keep.min(pool.len());
++            pool.split_off(keep)
++        }
+     };
+     // Release COM resources outside the lock. These have never been handed to a title list.
++    let count = gone.len();
+     drop(gone);
++    count
++}
++
++// Look before the full-store sleep as well as before a refill. Idle stores need at most one
++// look per pause, while each allocation pass still sees a fresh E_OUTOFMEMORY notification.
++const PRESSURE_PAUSE: Duration = Duration::from_millis(200);
++
++fn trim_on_critical<S, C>(
++    shared: &Mutex<Vec<S>>, card: &Mutex<Vec<C>>, filling: bool, checked: &mut Option<Instant>,
++    now: Instant, critical: impl FnOnce() -> bool,
++) -> bool {
++    if !filling && checked.is_some_and(|at| now - at < PRESSURE_PAUSE) {
++        return false;
++    }
++    *checked = Some(now);
++    if !critical() {
++        return false;
++    }
++    let shared = trim_idle(shared, 0);
++    let card = trim_idle(card, 0);
++    if shared + card > 0 {
++        tracing::info!(shared, card, "idle buffers of 64 KiB made ahead released under critical commit pressure");
++    }
++    true
+ }
+ 
+ /// A buffer of [`SIZE`] in the card's memory, if [`CARD_WANTED`] is already set and one is
+@@ -259,6 +288,7 @@ fn fill() {
+     let mut ram_high = false;
+     let mut card_high = false;
+     let mut sampled = None::<std::time::Instant>;
++    let mut commit_checked = None;
+     let mut shared_retry = RetryGate::default();
+     let mut card_retry = RetryGate::default();
+     // (`DARNER_AHEAD_CARD_KEEP`: what the card's store keeps, once the first
+@@ -319,6 +349,12 @@ fn fill() {
+             shared < want && !ram_high,
+             card < card_want && card_room && !ram_high && !card_high,
+         );
++        if trim_on_critical(
++            &SHARED, &CARD, more_shared || more_card, &mut commit_checked, Instant::now(), crate::residency::critical_commit,
++        ) {
++            std::thread::sleep(PRESSURE_PAUSE);
++            continue;
++        }
+         if !more_shared && !more_card {
+             if !said && shared >= want && (card >= want || !card_room) && card_wanted {
+                 said = true;
+@@ -344,8 +380,8 @@ fn fill() {
+         // commit reach its cap in ~95 s of world load (issue #1520). What is
+         // there keeps being served; the loop comes back once the pressure is
+         // gone.
+-        if crate::residency::pressured() || crate::residency::critical_commit() {
+-            std::thread::sleep(std::time::Duration::from_millis(200));
++        if crate::residency::pressured() {
++            std::thread::sleep(PRESSURE_PAUSE);
+             continue;
+         }
+         let try_shared = shared_retry.ready(more_shared, Instant::now());
+@@ -423,6 +459,32 @@ mod tests {
+         trim_idle(&pool, 0);
+         assert!(pool.lock().unwrap().is_empty());
+     }
++
++    #[test]
++    fn full_stores_release_only_unissued_buffers_when_commit_turns_critical() {
++        let owner = std::sync::Arc::new(());
++        let shared = Mutex::new(vec![owner.clone(); 512]);
++        let card = Mutex::new(vec![owner.clone(); 512]);
++        let borrowed = card.lock().unwrap().pop().unwrap();
++        card.lock().unwrap().push(owner.clone());
++        let start = Instant::now();
++        let mut checked = None;
++        assert!(!trim_on_critical(&shared, &card, false, &mut checked, start, || false));
++        assert!(!trim_on_critical(&shared, &card, false, &mut checked, start, || panic!("idle poll repeated")));
++        assert_eq!(shared.lock().unwrap().len(), 512);
++        assert_eq!(card.lock().unwrap().len(), 512);
++
++        let due = start + PRESSURE_PAUSE;
++        assert!(trim_on_critical(&shared, &card, false, &mut checked, due, || true));
++        assert!(shared.lock().unwrap().is_empty());
++        assert!(card.lock().unwrap().is_empty());
++        assert_eq!(std::sync::Arc::strong_count(&owner), 2);
++        drop(borrowed);
++        assert_eq!(std::sync::Arc::strong_count(&owner), 1);
++        // A refill checks immediately, even within the idle sampling interval.
++        assert!(trim_on_critical(&shared, &card, true, &mut checked, due, || true));
++        assert!(!trim_on_critical(&shared, &card, true, &mut checked, due, || false));
++    }
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/darner-gpu/src/host.rs b/crates/darner-gpu/src/host.rs
+index 5a95f88599f8aee137b967048a66fb99e9d34eaf..e10eae83fb6068ca26eada928e885ee6f6ce32ab 100644
+--- a/crates/darner-gpu/src/host.rs
++++ b/crates/darner-gpu/src/host.rs
+@@ -18586,15 +18586,7 @@ impl Meter {
+         #[cfg(feature = "diagnostics")]
+         self.each.add(&self.intervals);
+         frame_times_line(&mut self.intervals);
+-        {
+-            // The placement ledger, every 5 seconds (see docs/memory-separation.md).
+-            static LAST_PLACEMENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+-            let now = crate::host::now_ms();
+-            let last = LAST_PLACEMENT.swap(now, Ordering::Relaxed);
+-            if now.saturating_sub(last) >= 5_000 {
+-                crate::residency::placement_line(host().and_then(Host::video_memory_groups));
+-            }
+-        }
++        crate::residency::placement_line();
+ 
+         self.report_budget();
+         static TRACE_MEMORY: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+diff --git a/crates/darner-gpu/src/memory.rs b/crates/darner-gpu/src/memory.rs
+index a7b1e7e7171754669fe1fd72593a54e5bd2039a2..9b92d66b2e92e7ca2f95dc34e0e0ba9cf68ab42c 100644
+--- a/crates/darner-gpu/src/memory.rs
++++ b/crates/darner-gpu/src/memory.rs
+@@ -176,6 +176,17 @@ struct Packed {
+     header: u64,
+ }
+ 
++/// Keep one sweep slot per address, including when streaming replaces its
++/// structure before the sweep visits it. The old length is still needed to
++/// give up the old structure's ownership of its pages.
++fn record_packed(packed: &mut HashMap<u64, Packed>, order: &mut Vec<u64>, address: u64, next: Packed) -> Option<Packed> {
++    let old = packed.insert(address, next);
++    if old.is_none() {
++        order.push(address);
++    }
++    old
++}
++
+ struct Memory {
+     /// The CPU's entries (number, offset), and the copy shaders read.
+     directory: (*mut u32, Arc<Shadow>),
+@@ -667,9 +678,8 @@ impl Memory {
+     /// of seconds, for as long as such a structure stays in the scene (seen
+     /// when streaming in fast, where new structures often reuse the
+     /// addresses of ones streamed out).
+-    fn replaced(&mut self, address: u64) {
+-        let Some(packed) = self.packed.remove(&address) else { return };
+-        for page in address / PAGE..=(address + packed.len - 1) / PAGE {
++    fn replaced(&mut self, address: u64, old_len: u64) {
++        for page in address / PAGE..=(address + old_len - 1) / PAGE {
+             if let Some(held) = self.pages.get_mut(&page) {
+                 held.owners = held.owners.saturating_sub(1);
+             }
+@@ -703,13 +713,12 @@ impl Memory {
+         for _ in 0..self.packed_order.len().div_ceil(SWEEP) {
+             self.packed_sweep = (self.packed_sweep + 1) % self.packed_order.len();
+             let address = self.packed_order[self.packed_sweep];
+-            if !self.packed.contains_key(&address) {
++            if !self.there(address) {
++                self.gone(address);
+                 self.packed_order.swap_remove(self.packed_sweep);
+                 if self.packed_order.is_empty() {
+                     break;
+                 }
+-            } else if !self.there(address) {
+-                self.gone(address);
+             }
+         }
+     }
+@@ -846,20 +855,17 @@ impl Memory {
+             }
+             return;
+         };
+-        if let Some(known) = self.packed.get_mut(&address) {
+-            let soon = known.frame + AGAIN >= self.frame;
+-            known.frame = self.frame;
+-            if known.header == header && soon {
++        let next = Packed { frame: self.frame, len, header };
++        let old = record_packed(&mut self.packed, &mut self.packed_order, address, next);
++        let last = (address + len - 1) / PAGE;
++        if let Some(same) = old.as_ref().filter(|p| p.header == header) {
++            if same.frame + AGAIN >= self.frame {
+                 return;
+             }
+-            if known.header != header {
+-                self.replaced(address);
++        } else {
++            if let Some(previous) = old {
++                self.replaced(address, previous.len);
+             }
+-        }
+-        let last = (address + len - 1) / PAGE;
+-        if !self.packed.contains_key(&address) {
+-            self.packed.insert(address, Packed { frame: self.frame, len, header });
+-            self.packed_order.push(address);
+             for page in page..=last {
+                 let new = self.copy_of(page).is_none();
+                 if new && !self.place(page) {
+@@ -1764,6 +1770,28 @@ mod tests {
+         assert_eq!(packed_len(header(0x8102_0006, 1 << 21)), None);
+     }
+ 
++    #[test]
++    fn replacement_structures_share_the_address_sweep_slot() {
++        let mut packed = HashMap::new();
++        let mut order = Vec::new();
++        for frame in 0..1024 {
++            for address in [0x10000, 0x20000] {
++                let header = 0x8102_0006 | ((1 + frame % 2) << 32);
++                let next = Packed { frame, len: packed_len(header).unwrap(), header };
++                let old = record_packed(&mut packed, &mut order, address, next);
++                if frame == 0 {
++                    assert!(old.is_none());
++                } else {
++                    let old = old.unwrap();
++                    assert_eq!(old.frame, frame - 1);
++                    assert_eq!(old.len, (2 + (frame - 1) % 2) * 64);
++                }
++            }
++        }
++        assert_eq!(order, [0x10000, 0x20000]);
++        assert_eq!(packed.len(), order.len());
++    }
++
+     #[test]
+     fn fault_budget_and_switch_have_sane_defaults() {
+         assert_eq!(fault_pages(None), 16 << 10);
+diff --git a/crates/darner-gpu/src/pool.rs b/crates/darner-gpu/src/pool.rs
+index 035bf33acb951bd192c01eb2ba19cfca0e660a1f..fe4ff1f90a593aae3172314ad29e9cde279dbc0d 100644
+--- a/crates/darner-gpu/src/pool.rs
++++ b/crates/darner-gpu/src/pool.rs
+@@ -741,11 +741,13 @@ impl<B: Clone> Pool<B> {
+     }
+ 
+     /// Whether a block is to be made ahead: fewer are empty (or being made)
+-    /// than are wanted.
++    /// than this pool will keep. Parked textures use the card's ripeness
++    /// rules, but their shared-memory pool can have a lower spare limit.
+     fn short_ahead(&self, now: u64, ripe: Ripe) -> bool {
+-        ripe.ahead > 0
++        let target = ripe.ahead.min(self.spare);
++        target > 0
+             && self.may_grow(now)
+-            && self.blocks.iter().flatten().filter(|b| b.free.whole(b.size)).count() + self.making_ahead < ripe.ahead
++            && self.blocks.iter().flatten().filter(|b| b.free.whole(b.size)).count() + self.making_ahead < target
+     }
+ 
+     /// The piece cut at `start` of block `i`, its memory, and whether it was
+@@ -3798,13 +3800,47 @@ mod tests {
+         assert!(!reused);
+     }
+ 
++    #[test]
++    fn parked_pool_only_makes_ahead_the_empty_blocks_it_will_keep() {
++        static LIMIT: AtomicUsize = AtomicUsize::new(PARK_SPARE);
++        static POOL: Mutex<Pool<u64>> = Mutex::new(Pool::with_budget(PARK_SPARE, &LIMIT));
++        let made = std::cell::Cell::new(0);
++        let make = || {
++            made.set(made.get() + 1);
++            Some(made.get())
++        };
++        let ripe = || Ripe { started: 1, finished: 1, ahead: PARK_AHEAD };
++        let take = |size| take_from(&POOL, size, 1, ripe, make).unwrap().1;
++        assert_eq!(take(4096), 1);
++        assert_eq!(made.get(), 2, "one live block and one made ahead");
++
++        let limit = park_spares(true, false, false, true);
++        LIMIT.store(limit, Ordering::Relaxed);
++        assert_eq!(lock(&POOL).reclaim(0, limit, true), [2]);
++        // The shared-memory reserve permits growth on demand, but the
++        // host-pressure sweep wants no empty parked blocks. Between
++        // successive sweeps each request fits in the same live block.
++        for _ in 0..8 {
++            assert_eq!(take(4096), 1);
++            lock(&POOL).reclaim(0, limit, true);
++        }
++        assert_eq!(made.get(), 2, "no speculative allocations during pressure");
++        // A whole block is still poolable with the card's ripeness rules.
++        assert_eq!(take(BLOCK), 3);
++        assert_eq!(made.get(), 3);
++        LIMIT.store(PARK_SPARE, Ordering::Relaxed);
++        assert_eq!(take(4096), 1);
++        assert_eq!(made.get(), 4, "one spare made again on recovery");
++    }
++
+     /// A block is made with the pool's lock let go (making one waits for
+     /// residency, up to a second near the card's budget), it is marked with
+     /// the submissions begun after its making, and a block made ahead is
+     /// counted off again whether it was made or not.
+     #[test]
+     fn blocks_are_made_with_the_pool_let_go() {
+-        static POOL: Mutex<Pool<u64>> = Mutex::new(Pool::new(SPARE_KEPT));
++        static LIMIT: AtomicUsize = AtomicUsize::new(SPARE_KEPT);
++        static POOL: Mutex<Pool<u64>> = Mutex::new(Pool::with_budget(SPARE_KEPT, &LIMIT));
+         let made = std::cell::Cell::new(0u64);
+         let make = || {
+             assert!(POOL.try_lock().is_ok(), "a block was made with the pool's lock held");
+@@ -3841,7 +3877,8 @@ mod tests {
+ 
+     #[test]
+     fn pieces_come_from_blocks_older_than_the_lists_that_run() {
+-        let mut pool: Pool<u64> = Pool::new(SPARE_KEPT);
++        static LIMIT: AtomicUsize = AtomicUsize::new(SPARE_KEPT);
++        let mut pool: Pool<u64> = Pool::with_budget(SPARE_KEPT, &LIMIT);
+         let made = std::cell::Cell::new(0);
+         let make = || {
+             made.set(made.get() + 1);
+diff --git a/crates/darner-gpu/src/residency.rs b/crates/darner-gpu/src/residency.rs
+index f0fbbc55b4c8e7b4044c8ce52665ed93d6948c63..b3145e46978f47ec465f074910370863556d812e 100644
+--- a/crates/darner-gpu/src/residency.rs
++++ b/crates/darner-gpu/src/residency.rs
+@@ -712,10 +712,22 @@ fn fallback_mib(bytes: u64) -> u64 {
+     bytes >> 20
+ }
+ 
++/// The frame meter asks once a second. Only a due report advances the clock,
++/// shared across presenters just like the placement counters.
++fn placement_report_due(last_report: &AtomicU64, now: u64) -> bool {
++    let last = last_report.load(Ordering::Relaxed);
++    now.saturating_sub(last) >= 5_000
++        && last_report.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok()
++}
++
+ /// The placement line: what the API reported for the host buffers made since the start, the copies
+ /// still living in system memory because no device-local side was available, the direct placements
+ /// and graphics heap twin, and the system's DXGI groups to compare with.
+-pub(crate) fn placement_line(memory: Option<[[u64; 4]; 2]>) {
++pub(crate) fn placement_line() {
++    static LAST_REPORT: AtomicU64 = AtomicU64::new(0);
++    if !placement_report_due(&LAST_REPORT, crate::host::now_ms()) {
++        return;
++    }
+     /// Most useful first.
+     const ORDER: [Fallback; FALLBACKS] = [
+         Fallback::Budget,
+@@ -786,6 +798,7 @@ pub(crate) fn placement_line(memory: Option<[[u64; 4]; 2]>) {
+     let (rb_n, rb_mb) = made(HeapClass::Readback);
+     let (mv_n, mv_mb) = made(HeapClass::MappedVram);
+     let (ot_n, ot_mb) = made(HeapClass::Other);
++    let memory = crate::host::host().and_then(|host| host.video_memory_groups());
+     let (local_used, local_budget, shared_used, shared_budget) = match memory {
+         Some([[budget, used, ..], [shared_budget, shared_used, ..]]) => {
+             (used >> 20, budget >> 20, shared_used >> 20, shared_budget >> 20)
+@@ -809,6 +822,19 @@ pub(crate) fn placement_line(memory: Option<[[u64; 4]; 2]>) {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn regular_frame_reports_do_not_postpone_the_placement_line() {
++        let last = AtomicU64::new(0);
++        let reports: Vec<_> = (1_000..=12_000).step_by(1_000)
++            .filter(|&now| placement_report_due(&last, now))
++            .collect();
++        assert_eq!(reports, [5_000, 10_000]);
++        assert!(placement_report_due(&last, 28_000));
++        assert!(!placement_report_due(&last, 28_000));
++        assert!(!placement_report_due(&last, 32_999));
++        assert!(placement_report_due(&last, 33_000));
++    }
++
+     #[test]
+     fn only_title_backing_counts_as_direct_placement() {
+         // Isolate live and cumulative accounting from other placement tests.
+diff --git a/crates/darner-gpu/src/shader_cache.rs b/crates/darner-gpu/src/shader_cache.rs
+index ece375cc9dd3e99c1f5aa22a243c2ed71471c783..9403a5a2b78d431534be49add2654361cec87927 100644
+--- a/crates/darner-gpu/src/shader_cache.rs
++++ b/crates/darner-gpu/src/shader_cache.rs
+@@ -420,7 +420,7 @@ fn shader_variant_as(container: &[u8], link: Option<MeshLink<'_>>, masked: bool)
+     Ok(shader)
+ }
+ 
+-/// The cache entry's converter: the build and the container in, the
++/// The cache entry's converter: the container in, the
+ /// encoded translation out, retaining the shader for the caller.
+ struct Translate<F> {
+     translate: F,
+@@ -436,7 +436,7 @@ impl<F: Fn(&[u8]) -> Result<HostShader, String> + Send + Sync> Converter for Tra
+         1
+     }
+     fn convert(&self, input: &[u8]) -> anyhow::Result<Vec<u8>> {
+-        let shader = (self.translate)(&input[32..]).map_err(anyhow::Error::msg)?;
++        let shader = (self.translate)(input).map_err(anyhow::Error::msg)?;
+         let encoded = encode(&shader);
+         *self.produced.lock().unwrap_or_else(|e| e.into_inner()) = Some(shader);
+         Ok(encoded)
+@@ -449,12 +449,13 @@ fn cached(
+     container: &[u8],
+     translate: impl Fn(&[u8]) -> Result<HostShader, String> + Send + Sync,
+ ) -> Result<HostShader, String> {
+-    let input = [&build[..], container].concat();
+     let mut converter = Translate {
+         translate,
+         produced: Mutex::new(None),
+     };
+-    let key = CacheKey::new(&converter, &input);
++    // Keep the on-disk key (fingerprint followed by container) without
++    // copying the whole container on every lookup, including a cache hit.
++    let key = CacheKey::from_parts(&converter, &[build, container]);
+     let path = cache.path_for(&key);
+     if let Some(shader) = std::fs::read(&path).ok().and_then(|bytes| decode(&bytes)) {
+         if !darner_shader::emit::sampled_marks_on() && shader.root_uavs.contains(&darner_shader::emit::SLOT_SAMPLED) {
+@@ -471,7 +472,7 @@ fn cached(
+         }
+     }
+ 
+-    let published = cache.convert_and_store(&key, &converter, &input);
++    let published = cache.convert_and_store(&key, &converter, container);
+     if let Some(shader) = converter.produced.get_mut().unwrap_or_else(|e| e.into_inner()).take() {
+         MISSES.fetch_add(1, Ordering::Relaxed);
+         match published {
+@@ -858,11 +859,16 @@ mod tests {
+         let build = [7u8; 32];
+         let container = b"a console container".as_slice();
+         let runs = AtomicU64::new(0);
+-        let translate = |_: &[u8]| {
++        let translate = |input: &[u8]| {
++            assert!(std::ptr::eq(input, container), "translate the caller's container in place");
+             runs.fetch_add(1, Ordering::Relaxed);
+             Ok(shader())
+         };
+         assert_eq!(cached(&cache, &build, container, translate), Ok(shader()));
++        // Existing builds wrote the key over one contiguous buffer.
++        let converter = Translate { translate, produced: Mutex::new(None) };
++        let old_input = [build.as_slice(), container].concat();
++        assert!(cache.path_for(&CacheKey::new(&converter, &old_input)).is_file());
+         assert_eq!(cached(&cache, &build, container, translate), Ok(shader()));
+         assert_eq!(runs.load(Ordering::Relaxed), 1, "the second came from disk");
+ 
+diff --git a/crates/darner-pipeline/src/cache.rs b/crates/darner-pipeline/src/cache.rs
+index 9f8580fa3e629ffcad33c552010513b5a5bb200b..00996d5b59e1cff6d22ae7604cc0d9631337d5f3 100644
+--- a/crates/darner-pipeline/src/cache.rs
++++ b/crates/darner-pipeline/src/cache.rs
+@@ -16,11 +16,18 @@ pub struct CacheKey(blake3::Hash);
+ 
+ impl CacheKey {
+     pub fn new(converter: &dyn Converter, input: &[u8]) -> Self {
++        Self::from_parts(converter, &[input])
++    }
++
++    /// Hashes the concatenation of the parts without allocating a joined input.
++    pub fn from_parts(converter: &dyn Converter, parts: &[&[u8]]) -> Self {
+         let mut h = blake3::Hasher::new();
+         h.update(converter.id().as_bytes());
+         h.update(&[0]);
+         h.update(&converter.version().to_le_bytes());
+-        h.update(input);
++        for part in parts {
++            h.update(part);
++        }
+         CacheKey(h.finalize())
+     }
+ 
+@@ -620,6 +627,16 @@ mod tests {
+         assert!(age < Duration::from_secs(3600));
+     }
+ 
++    #[test]
++    fn hashing_separate_input_slices_keeps_the_contiguous_key() {
++        let converter = Upper { version: 1, runs: AtomicUsize::new(0) };
++        let input = vec![0xa5; 16 * 1024];
++        let expected = CacheKey::new(&converter, &input);
++        for at in [0, 32, 1023, 1024, 1025, input.len()] {
++            assert_eq!(CacheKey::from_parts(&converter, &[&input[..at], &[], &input[at..]]), expected);
++        }
++    }
++
+     #[test]
+     fn version_bump_invalidates() {
+         let v1 = Upper {

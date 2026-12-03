@@ -1,0 +1,25 @@
+{
+  "github_artifact": {
+    "id": 15688798818,
+    "name": "verification-current-e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+    "size_in_bytes": 5369,
+    "digest": "sha256:b7f91fce253ad050ef25784e1e876a87ca57f70e25443996898ba703c4b42a14",
+    "expired": false,
+    "expires_at": "2027-01-02T05:49:12Z"
+  },
+  "archive_sha256": "sha256:b7f91fce253ad050ef25784e1e876a87ca57f70e25443996898ba703c4b42a14",
+  "archive_bytes": 5369,
+  "members": [
+    "Clippy.json",
+    "ClippyAll.json",
+    "Core.json",
+    "Format.json",
+    "Policy.json",
+    "Release.json",
+    "Source.json",
+    "Workspace.json"
+  ],
+  "run_id": 47037138314,
+  "source_sha": "e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+  "driver_sha": "e01f9e8ede2af9ab919cd236242cb1a65acfa8b9"
+}

@@ -1,0 +1,14 @@
+{
+  "role": "current",
+  "sha": "e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+  "stage": "Format",
+  "checks": [
+    {
+      "name": "fmt",
+      "status": "format-differences",
+      "exitCode": 1,
+      "seconds": 88.54,
+      "formatDiffs": 11154
+    }
+  ]
+}

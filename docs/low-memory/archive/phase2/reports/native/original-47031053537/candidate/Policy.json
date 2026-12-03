@@ -1,0 +1,13 @@
+{
+  "role": "candidate",
+  "sha": "48462cedd2d9c1f7d26aa758cebb784ab62d2efe",
+  "stage": "Policy",
+  "checks": [
+    {
+      "name": "policy",
+      "status": "passed",
+      "exitCode": 0,
+      "seconds": 28.31
+    }
+  ]
+}

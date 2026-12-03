@@ -1,0 +1,26 @@
+{
+  "144001026408": [
+    "2026-12-03T04:30:13.6566458Z PSVersion                      5.1.20348.5773",
+    "2026-12-03T04:30:13.6569226Z PSEdition                      Desktop",
+    "2026-12-03T04:30:16.4257168Z PASS: frame percentiles, stale/missing counters, OOM/trim log windows, physical memory and scene mismatch, row gaps.",
+    "2026-12-03T04:30:17.7061781Z PASS: cold, warm with private priming, transition and soak pairs; source save unchanged, report includes separate pairs, missing data and failed runs."
+  ],
+  "144001026757": [
+    "2026-12-03T04:38:24.5598165Z PSVersion                      7.6.10",
+    "2026-12-03T04:38:24.5598370Z PSEdition                      Core",
+    "2026-12-03T04:38:25.1442905Z PASS: frame percentiles, stale/missing counters, OOM/trim log windows, physical memory and scene mismatch, row gaps.",
+    "2026-12-03T04:38:26.1694974Z PASS: cold, warm with private priming, transition and soak pairs; source save unchanged, report includes separate pairs, missing data and failed runs."
+  ],
+  "144005605055": [
+    "2026-12-03T04:38:39.1667707Z PSVersion                      7.6.10",
+    "2026-12-03T04:38:39.1668271Z PSEdition                      Core",
+    "2026-12-03T04:38:40.9118821Z PASS: frame percentiles, tail-mean lows and sample thresholds, stale/missing counters, OOM/trim log windows, physical memory and scene mismatch, row gaps.",
+    "2026-12-03T04:38:42.1863467Z PASS: cold, warm with private priming, transition and soak pairs; source save unchanged, report includes separate pairs, missing data and failed runs."
+  ],
+  "144005605382": [
+    "2026-12-03T04:39:02.1038150Z PSVersion                      5.1.20348.5773",
+    "2026-12-03T04:39:02.1039612Z PSEdition                      Desktop",
+    "2026-12-03T04:39:09.5380367Z PASS: frame percentiles, tail-mean lows and sample thresholds, stale/missing counters, OOM/trim log windows, physical memory and scene mismatch, row gaps.",
+    "2026-12-03T04:39:12.6615832Z PASS: cold, warm with private priming, transition and soak pairs; source save unchanged, report includes separate pairs, missing data and failed runs."
+  ]
+}

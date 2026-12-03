@@ -1,0 +1,386 @@
+{
+  "id": 47031785024,
+  "run_attempt": 1,
+  "event": "workflow_dispatch",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "361988281f2ee3961ad81dfd4c885aac98a77c07",
+  "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47031785024",
+  "created_at": "2026-12-03T03:59:02Z",
+  "updated_at": "2026-12-03T04:45:09Z",
+  "jobs": [
+    {
+      "id": 143998152928,
+      "name": "Windows x64 / current",
+      "status": "completed",
+      "conclusion": "failure",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47031785024/job/143998152928",
+      "started_at": "2026-12-03T03:59:06Z",
+      "completed_at": "2026-12-03T04:30:01Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check out workflow driver",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check out exact source revision",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify source and record build environment",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Locked Release build, smoke tests and SHA-256",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Source asset policy",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Core regressions",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Clippy with default features",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Clippy with all features",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Upstream formatting snapshot",
+          "number": 10,
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
+          "name": "Full workspace tests",
+          "number": 11,
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
+          "name": "Upload verification summaries",
+          "number": 12,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Check out exact source revision",
+          "number": 23,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Check out workflow driver",
+          "number": 24,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "number": 25,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 143998153090,
+      "name": "Windows x64 / candidate",
+      "status": "completed",
+      "conclusion": "failure",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47031785024/job/143998153090",
+      "started_at": "2026-12-03T04:03:34Z",
+      "completed_at": "2026-12-03T04:44:58Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check out workflow driver",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check out exact source revision",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify source and record build environment",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Locked Release build, smoke tests and SHA-256",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Source asset policy",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Core regressions",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Clippy with default features",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Clippy with all features",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Upstream formatting snapshot",
+          "number": 10,
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
+          "name": "Full workspace tests",
+          "number": 11,
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
+          "name": "Upload verification summaries",
+          "number": 12,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Check out exact source revision",
+          "number": 23,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Check out workflow driver",
+          "number": 24,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "number": 25,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 143998153148,
+      "name": "Windows x64 / baseline",
+      "status": "completed",
+      "conclusion": "failure",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47031785024/job/143998153148",
+      "started_at": "2026-12-03T04:03:34Z",
+      "completed_at": "2026-12-03T04:43:54Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check out workflow driver",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check out exact source revision",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify source and record build environment",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Locked Release build, smoke tests and SHA-256",
+          "number": 5,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Source asset policy",
+          "number": 6,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Core regressions",
+          "number": 7,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Clippy with default features",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Clippy with all features",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Upstream formatting snapshot",
+          "number": 10,
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
+          "name": "Full workspace tests",
+          "number": 11,
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
+          "name": "Upload verification summaries",
+          "number": 12,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Check out exact source revision",
+          "number": 23,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Check out workflow driver",
+          "number": 24,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "number": 25,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 144017337211,
+      "name": "Frozen A/B evidence",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47031785024/job/144017337211",
+      "started_at": "2026-12-03T04:45:00Z",
+      "completed_at": "2026-12-03T04:45:08Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "number": 1,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+          "number": 2,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "number": 3,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Compare pinned runner configurations and test results",
+          "number": 4,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+          "number": 8,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "number": 9,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15686840440,
+      "name": "verification-candidate-48462cedd2d9c1f7d26aa758cebb784ab62d2efe",
+      "size_in_bytes": 5373,
+      "expired": false,
+      "digest": "sha256:dd8a5d79711348471c03646705178bfa99325d6b36ab296561bff18a71eb2260"
+    },
+    {
+      "id": 15686402531,
+      "name": "verification-baseline-68cb7c85677733919455b75e8c8ea06821ea3177",
+      "size_in_bytes": 5199,
+      "expired": false,
+      "digest": "sha256:379dbeb5e5d58f88c5fcacaa8f7a615b92af37d980d8c9f6d4bef53ec54299de"
+    },
+    {
+      "id": 15684074592,
+      "name": "verification-current-361988281f2ee3961ad81dfd4c885aac98a77c07",
+      "size_in_bytes": 5361,
+      "expired": false,
+      "digest": "sha256:e60800bba52fdfd8a7a71b327c71a95bcbb70f862a1683870fb7b84ffb9555b5"
+    }
+  ]
+}

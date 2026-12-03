@@ -1,0 +1,14 @@
+{
+  "role": "candidate",
+  "sha": "48462cedd2d9c1f7d26aa758cebb784ab62d2efe",
+  "stage": "Format",
+  "checks": [
+    {
+      "name": "fmt",
+      "status": "format-differences",
+      "exitCode": 1,
+      "seconds": 42.27,
+      "formatDiffs": 11145
+    }
+  ]
+}

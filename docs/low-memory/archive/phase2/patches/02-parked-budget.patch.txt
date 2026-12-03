@@ -1,0 +1,282 @@
+diff --git a/crates/darner-gpu/src/pool.rs b/crates/darner-gpu/src/pool.rs
+index 9a56e11a8195ba3bcf2193af6dae5c6b78bc1119..a93f0942ac9e056b63ebdfa7bd11a5251581bcab 100644
+--- a/crates/darner-gpu/src/pool.rs
++++ b/crates/darner-gpu/src/pool.rs
+@@ -65,7 +65,7 @@ pub(crate) fn room(memory: Option<[u64; 4]>) {
+     // So too with `DARNER_TEX_PARK=1` over the park's own target: its
+     // texture blocks are shut to new copies then ([`CARD_OVER`]) and go as
+     // they empty.
+-    let park_trim = park_on() && card_over(memory, park_card_target());
++    let park_trim = park_on() && memory.is_some_and(|[budget, used, ..]| used > park_card_target(budget));
+     let texture_limit = if texture_trim && card_over_target(memory) || park_trim { 0 } else { texture_limit };
+     if texture_trim || park_trim {
+         SPARES.store(texture_limit, Ordering::Relaxed);
+@@ -1010,18 +1010,14 @@ pub(crate) fn park_on() -> bool {
+         if on {
+             tracing::info!(
+                 "texture park: a texture the card has no room for is made whole in the PC's memory, never from its small levels; \
+-                 texture blocks on the card are made only while the card has room and is under {} MB (DARNER_TEX_PARK=1)",
+-                park_card_target() >> 20
++                 texture blocks on the card are made only under the park target ({} MB until the first budget reading; DARNER_TEX_PARK=1)",
++                park_card_target(0) >> 20
+             );
+         }
+         on
+     })
+ }
+ 
+-/// The card's budget as the last texture pass had it (DXGI's figure, the
+-/// player's video memory limit applied); 0 before the first pass.
+-static CARD_BUDGET: AtomicU64 = AtomicU64::new(0);
+-
+ /// The park's card target for a card of `budget` bytes (0: not known yet)
+ /// with the player's limit `limit_mb` and `DARNER_TEX_PARK_CARD_MB` as
+ /// `given_mb`: what is given; else nine tenths of the budget, and of the
+@@ -1060,7 +1056,7 @@ pub(crate) fn park_target_with(budget: u64, limit_mb: Option<u64>, given_mb: Opt
+ 
+ /// The card's use (DXGI's figure) over which no texture block is made on it
+ /// with [`park_on`] ([`park_target_of`]; `DARNER_TEX_PARK_CARD_MB` sets it).
+-pub(crate) fn park_card_target() -> u64 {
++pub(crate) fn park_card_target(budget: u64) -> u64 {
+     static SET: std::sync::OnceLock<(Option<u64>, Option<u64>, u64)> = std::sync::OnceLock::new();
+     let &(limit, given, percent) = SET.get_or_init(|| {
+         let mb = |name: &str| std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok()).filter(|mb| *mb > 0);
+@@ -1080,7 +1076,7 @@ pub(crate) fn park_card_target() -> u64 {
+     // copies of title buffers and frame generation came to 2.3 GB at 1440p), so a share of
+     // the budget left a 12 GB card too little and a 16 GB card more than it needed.
+     let less = if PARK_LESS_SETTLED.load(Ordering::Relaxed) { 0 } else { PARK_LESS.load(Ordering::Relaxed) };
+-    park_target_less_kept(park_target_with(CARD_BUDGET.load(Ordering::Relaxed), limit, given, percent), less)
++    park_target_less_kept(park_target_with(budget, limit, given, percent), less)
+ }
+ 
+ /// `DARNER_TEX_PARK_LESS_SETTLE=1` (off, under test): the room `DARNER_TEX_PARK_LESS_MB` takes
+@@ -1194,9 +1190,8 @@ pub(crate) fn park_target_less_kept(target: u64, kept: u64) -> u64 {
+ /// The texture pass's word on card blocks ([`card_may_grow`]) and parked
+ /// blocks ([`refresh_park_shared_room`]).
+ pub(crate) fn park_card_room(room: bool, memory: Option<[u64; 4]>) {
+-    if let Some([budget, used, shared_budget, shared_used]) = memory {
++    if let Some([_, used, shared_budget, shared_used]) = memory {
+         park_less_settle(used);
+-        CARD_BUDGET.store(budget, Ordering::Relaxed);
+         PC_SHARED[0].store(shared_budget, Ordering::Relaxed);
+         PC_SHARED[1].store(shared_used, Ordering::Relaxed);
+     }
+@@ -1206,7 +1201,8 @@ pub(crate) fn park_card_room(room: bool, memory: Option<[u64; 4]>) {
+     // (frame generation on) 798 MB of copies had their second side in the PC's memory, the
+     // card's time went from 38 to 113 ms a frame and the game from 14.8 to 6.7 fps (runs
+     // f-base and f-room80, 2026-12-01).
+-    let target = park_target_less_kept(park_card_target(), crate::shadow::card_room_kept());
++    let target = park_card_target(memory.map_or(0, |m| m[0]));
++    let target = park_target_less_kept(target, crate::shadow::card_room_kept());
+     CARD_ROOM.store(card_may_grow(room, memory, target), Ordering::Relaxed);
+     CARD_HEADROOM.store(card_headroom(room, memory, target), Ordering::Relaxed);
+     CARD_OVER.store(card_over(memory, target), Ordering::Relaxed);
+@@ -2852,7 +2848,7 @@ pub(crate) fn park_report(frame: u64, memory: Option<[u64; 4]>) {
+          (the aim: 0)",
+         mb(used),
+         mb(budget),
+-        mb(park_card_target()),
++        mb(park_card_target(budget)),
+         card_blocks,
+         mb(card_blocks * BLOCK),
+         mb(card_free),
+diff --git a/crates/darner-gpu/src/resource/park.rs b/crates/darner-gpu/src/resource/park.rs
+index 9a45a883e500bd61502fcfc1f8a20a4f6d48934c..f3956d4dbd32f41bc518e0459bfe37723708bf81 100644
+--- a/crates/darner-gpu/src/resource/park.rs
++++ b/crates/darner-gpu/src/resource/park.rs
+@@ -128,6 +128,12 @@ fn plan(used: u64, target: u64, pending: u64) -> (u64, u64) {
+     (park, promote)
+ }
+ 
++/// Weigh the use against the budget DXGI returned alongside it. The draw
++/// thread can be between texture passes while this worker takes its sample.
++fn plan_from_sample([budget, used, ..]: [u64; 4], pending: u64) -> (u64, u64) {
++    plan(used, crate::pool::park_card_target(budget), pending)
++}
++
+ /// How a copy that may move was used: no slot shows it, its slots are idle,
+ /// their use is not known, or it was used lately. The order parking takes.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+@@ -168,9 +174,9 @@ fn tick() {
+         return;
+     }
+     st.next_ms = now_ms + EVERY_MS;
+-    let Some([_, used, ..]) = host.video_memory() else { return };
++    let Some(memory) = host.video_memory() else { return };
+     let pending = st.pending.iter().map(|&(_, b)| b).sum();
+-    let (mut park_need, promote_room) = plan(used, crate::pool::park_card_target(), pending);
++    let (mut park_need, promote_room) = plan_from_sample(memory, pending);
+     if !crate::pool::park_shared_room() {
+         park_need = 0;
+     }
+@@ -403,6 +409,20 @@ mod tests {
+         Candidate { at, raw: at + 1, bytes, used, parked: false, block_full }
+     }
+ 
++    #[test]
++    fn each_move_uses_the_budget_from_its_own_sample() {
++        for budget in [4, 8, 6, 16, 4].map(|gib| gib << 30) {
++            let target = crate::pool::park_card_target(budget);
++            // Compute expected values using the configured target so this
++            // also covers a caller's explicit fixed target or budget cap.
++            for used in [target.saturating_add(MIB), target, target.saturating_sub(BAND + MIB)] {
++                let expected = plan(used, target, 0);
++                assert_eq!(plan_from_sample([budget, used, 8 << 30, 1 << 30], 0), expected);
++                assert_eq!(plan_from_sample([budget, used, 0, 0], 0), expected);
++            }
++        }
++    }
++
+     #[test]
+     fn a_look_parks_over_the_target_and_promotes_under_it_less_the_band() {
+         let target = 9600 * MIB;
+diff --git a/docs/low-memory/phase2/park-budget.md b/docs/low-memory/phase2/park-budget.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..21919109f54067ad8886b7781469c3bc835b4101
+--- /dev/null
++++ b/docs/low-memory/phase2/park-budget.md
+@@ -0,0 +1,47 @@
++# Use one DXGI reading for texture parking
++
++## Root cause and scope
++
++At the fork baseline `43eaf14`, the texture pass in `draw.rs` calls `pool::park_card_room`, which writes its effective local budget to a process-global `CARD_BUDGET`. The periodic empty-block sweep in `pool::room` and the mode-2 migration worker in `resource/park.rs::tick` each receive a new DXGI sample. They compare its current local use with a target derived from the older draw-thread budget. When Windows changes the local budget between the reads, they can choose the wrong trim or migration direction. The parked-texture report could show a budget and target from different observations.
++
++The fix passes the already available budget to `park_card_target` at each decision. The draw, sweep, worker and report use their own sample. The global cached budget and its per-pass store disappear. No extra DXGI calls, timer or locks are needed. The fallback target shown before the first query is now labelled as such.
++
++## Measured policy decisions
++
++Run `python3 docs/low-memory/phase2/test_park_sample.py 43eaf14` from the checkout with Python 3.9+, Git and rustc 1.98.1. The harness compiles the actual per-revision park target, worker decision and sweep predicate. An injected previous draw and later worker read reproduce the ordering without a GPU. The local inputs below are effective budgets supplied by the host, in MiB. At every point non-local usage is 2 GiB of 7 GiB, the configured park share is 90%, the promotion band is 384 MiB and no movement is already pending.
++
++| Previous draw local budget | Current local budget | Current local use | Baseline sweep / planned move | Candidate sweep / planned move |
++|---:|---:|---:|---|---|
++| 8192 | 4096 | 4000 | Keep / promote up to 256 MiB | Trim / park up to 256 MiB |
++| 8192 | 6144 | 5900 | Keep / promote up to 256 MiB | Trim / park up to 256 MiB |
++| 4096 | 8192 | 5900 | Trim / park up to 256 MiB | Keep / promote up to 256 MiB |
++| 16384 | 16384 | 14000 | Keep / promote up to 256 MiB | Keep / promote up to 256 MiB |
++
++“Trim” is the park's contribution to the empty local-block limit. Other pressure rules may trim independently. A planned move is an upper bound before shared-room, victim eligibility, cooldown, pending-byte accounting and GPU lifetime checks. The harness counts no transferred bytes, measures no WDDM paging, and makes no frame-time claim. The regression also runs against the candidate with default settings, a fixed park target and a user VRAM cap.
++
++## Risks and validation
++
++The sweep can now release already-empty local blocks sooner when a budget contracts. Mode 2 can move cold textures sooner in the same condition. Local/non-local pressure, per-pass byte limits and victim/reference rules still govern whether any move proceeds. The sample can age after it is taken. These consumers now use a consistent pair; they do not reserve memory globally. Future Windows runs should compare the park ledger target, local and non-local usage, actual park/promotion counts, visual correctness and raw frame P99 around a reproducible change in memory pressure. The ordinary launcher uses park mode 1, where the sweep correction applies. Mode 2 is needed to exercise the transfer direction. This contribution can be reverted independently.
++
++## English PR draft
++
++**[pr-fix][memory] Use the current DXGI budget when sweeping and moving parked textures**
++
++### What it changes
++
++Compare current local usage with the local budget from the same DXGI observation in the pool sweep and texture migration worker. Previously a new worker observation could be paired with an older budget stored by the draw thread. A budget cut could then select a promotion while the current target calls for parking. The same correction applies to recovering budgets and to the diagnostic target.
++
++### How it was tested
++
++- Reproduced on fork base `43eaf14` with `python3 docs/low-memory/phase2/test_park_sample.py 43eaf14`. The candidate reverses the incorrect decisions on falling and recovering budgets and matches the 16 GiB steady-state control.
++- Ran the candidate's new Rust test extracted from the production crate under three configurations. On Windows run `cargo test --locked -p darner-gpu each_move_uses_the_budget_from_its_own_sample`.
++- Gameplay, actual resource moves and WDDM paging remain to be measured. No shader or title assets were used.
++
++### Checklist
++
++- One independent fix against the requested fork base. No dependency on the small-card threshold change.
++- Source, regression and synthetic reproduction included.
++
++### Checked for overlap
++
++The central-manager plan in [CodeFloe #215](https://codefloe.com/TrustNo1/Darner/issues/215) is related. This change does not implement that proposal. [CodeFloe #197](https://codefloe.com/TrustNo1/Darner/pulls/197) touches the park worker; recheck overlap on the current upstream before submitting.
+diff --git a/docs/low-memory/phase2/test_park_sample.py b/docs/low-memory/phase2/test_park_sample.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..7f22a5bff14615d8ef2848aeb0bd9ef639712833
+--- /dev/null
++++ b/docs/low-memory/phase2/test_park_sample.py
+@@ -0,0 +1,91 @@
++"""Replay a render/park-worker interleaving with the actual Rust decisions.
++Usage from the working tree: python3 docs/low-memory/phase2/test_park_sample.py 43eaf14
++"""
++import os
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++
++
++def function(source, signature):
++    first = source.index(signature)
++    return source[first:source.index("\n}", first) + 2]
++
++
++def line(source, prefix):
++    return next(row.strip() for row in source.splitlines() if row.strip().startswith(prefix))
++
++
++def harness(pool, worker):
++    # Extract the worker call and the pool sweep expression from this revision.
++    tick = function(worker, "fn tick() {")
++    arg = next(row.strip() for row in tick.splitlines() if "= host.video_memory() else" in row)
++    read = arg.replace("host.video_memory()", "Some(reading)").replace("else { return }", "else { unreachable!() }")
++    call = line(tick, "let (mut park_need, promote_room) = ")
++    definitions = [function(pool, s) for s in ("pub(crate) fn park_target_with(", "pub(crate) fn park_card_target(",
++                                               "pub(crate) fn park_target_less_kept(", "pub(crate) fn card_over(")]
++    globals_ = [line(pool, "static " + name + ":") for name in ("PARK_LESS", "PARK_LESS_SETTLED")]
++    previous = ""
++    if "static CARD_BUDGET:" in pool:
++        globals_.append(line(pool, "static CARD_BUDGET:"))
++        previous = line(pool, "CARD_BUDGET.store(")
++    layers = ["#![allow(dead_code, unused_variables, unused_mut)]", "mod pool {",
++              "use std::sync::atomic::{AtomicU64, Ordering};", *globals_, *definitions,
++              "fn park_on() -> bool { true }",
++              "pub fn previous_draw(budget: u64) {", previous, "}",
++              "pub fn trims(memory: Option<[u64; 4]>) -> bool {", line(pool, "let park_trim = "), "park_trim }", "}",
++              line(worker, "const MOVE_MOST:"), line(worker, "const BAND:"), function(worker, "fn plan(")]
++    if "fn plan_from_sample(" in worker:
++        layers.append(function(worker, "fn plan_from_sample("))
++    layers.extend(["fn moves(reading: [u64;4], pending: u64) -> (u64,u64) {", read, call, "(park_need,promote_room) }"])
++    return "\n".join(layers)
++
++
++TRACE = """
++fn main() {
++    const MIB: u64 = 1 << 20;
++    for (old, current, used) in [(8192, 4096, 4000), (8192, 6144, 5900), (4096, 8192, 5900), (16384,16384,14000)] {
++        pool::previous_draw(old * MIB);
++        let sample = [current * MIB, used * MIB, 7 << 30, 2 << 30];
++        let (park, promote) = moves(sample, 0);
++        println!("previous={} current={} used={} trim={} park_MiB={} promote_MiB={}", old, current, used,
++                 pool::trims(Some(sample)), park/MIB, promote/MIB);
++    }
++}
++"""
++
++
++def main(base):
++    root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
++    files = ["crates/darner-gpu/src/pool.rs", "crates/darner-gpu/src/resource/park.rs"]
++    env = {k: v for k, v in os.environ.items() if not k.startswith("DARNER_")}
++    with tempfile.TemporaryDirectory() as tmp:
++        rs, exe = Path(tmp, "park.rs"), Path(tmp, "park.exe")
++        for ref in [base, None]:
++            sources = [(root / f).read_text(encoding="utf-8") if ref is None else
++                       subprocess.check_output(["git", "-C", root, "show", f"{ref}:{f}"], text=True) for f in files]
++            rs.write_text(harness(*sources) + TRACE, encoding="utf-8")
++            subprocess.run(["rustc", "--edition", "2024", rs, "-o", exe], check=True)
++            result = subprocess.check_output([exe], text=True, env=env)
++            print(ref or "working tree", result, sep="\n")
++            expected = (0, 256) if ref else (256, 0)
++            for row in result.splitlines()[:2]:
++                if f"trim={str(ref is None).lower()} park_MiB={expected[0]} promote_MiB={expected[1]}" not in row:
++                    raise RuntimeError("unexpected result for a falling budget")
++            rising, steady = result.splitlines()[2:]
++            if not (f"trim={str(ref is not None).lower()} park_MiB={expected[1]} promote_MiB={expected[0]}" in rising
++                    and "trim=false park_MiB=0 promote_MiB=256" in steady):
++                raise RuntimeError("unexpected result for a rising or steady budget")
++            if ref is None:
++                worker = sources[1]
++                start = worker.index("    fn each_move_uses_the_budget_from_its_own_sample")
++                test = worker[start:worker.index("\n    }", start) + 6]
++                rs.write_text(harness(*sources) + "\nconst MIB: u64 = 1 << 20;\n#[test]\n" + test, encoding="utf-8")
++                subprocess.run(["rustc", "--edition", "2024", "--test", rs, "-o", exe], check=True)
++                for extra in [{}, {"DARNER_TEX_PARK_CARD_MB": "5500"}, {"DARNER_VRAM_BUDGET_MB": "6144"}]:
++                    subprocess.run([exe], env=env | extra, check=True)
++
++
++if __name__ == "__main__":
++    main(sys.argv[1])

@@ -1,0 +1,14 @@
+{
+  "artifact_id": 15684414945,
+  "digest": "sha256:710550d5414afd78dfefc46dcfa310d15fcc446054d551479380d76a00a8b434",
+  "stages": [
+    "Clippy",
+    "ClippyAll",
+    "Core",
+    "Format",
+    "Policy",
+    "Release",
+    "Source",
+    "Workspace"
+  ]
+}

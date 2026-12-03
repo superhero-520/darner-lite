@@ -1,0 +1,62 @@
+{
+  "source": "361988281f2ee3961ad81dfd4c885aac98a77c07",
+  "buildExitCode": 0,
+  "buildStatus": "ready",
+  "limitSecondsPerTest": 120,
+  "tests": [
+    {
+      "test": "emit::wave64_tests::lds_shared_atomic_add_producer_executes_wave32_on_hardware",
+      "matched": true,
+      "exitCode": 101,
+      "status": "failed",
+      "categories": [
+        "wave_size_assertion"
+      ],
+      "hresults": [],
+      "sourceFile": "crates/darner-shader/src/emit/wave64_tests.rs",
+      "sourceLine": 1640,
+      "actualWaveSize": 64,
+      "expectedWaveSize": 32,
+      "seconds": 0.02
+    },
+    {
+      "test": "emit::waterfall_tests::sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders",
+      "matched": true,
+      "exitCode": 101,
+      "status": "failed",
+      "categories": [
+        "early_z_dxil_validation"
+      ],
+      "hresults": [],
+      "sourceFile": "crates/darner-shader/src/emit/waterfall_tests.rs",
+      "sourceLine": 1056,
+      "seconds": 0.3
+    },
+    {
+      "test": "emit::rayquery_tests::a_ray_query_program_validates_and_makes_a_pipeline_on_warp",
+      "matched": true,
+      "exitCode": 101,
+      "status": "failed",
+      "categories": [
+        "warp_device_unavailable"
+      ],
+      "hresults": [],
+      "sourceFile": "crates/darner-shader/src/emit/rayquery_tests.rs",
+      "sourceLine": 253,
+      "seconds": 0.03
+    },
+    {
+      "test": "host::upq::tests::uploads_preserve_bytes_and_reuse_only_after_drawing",
+      "matched": true,
+      "exitCode": 3,
+      "status": "failed",
+      "categories": [
+        "shader_model_below_6_6"
+      ],
+      "hresults": [],
+      "reportedShaderModel": "0x62",
+      "directRoot": "made",
+      "seconds": 0.03
+    }
+  ]
+}
