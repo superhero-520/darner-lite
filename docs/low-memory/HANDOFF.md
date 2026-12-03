@@ -97,6 +97,7 @@ $bench = @{
     ExpectedGpu = 'RTX 3060 Laptop'; ExpectedRamGiB = 16; ExpectedVramGiB = 6; Warmup = 30; Seconds = 180; SoakSeconds = 3600
 }
 .\Invoke-DarnerPair.ps1 @bench -Scenario cold,warm,transition,soak -Pairs 3
+Invoke-Item D:\Bench\series01\comparison.html
 Import-Csv D:\Bench\series01\runs.csv | Format-Table -AutoSize
 Import-Csv D:\Bench\series01\comparison.csv | Where-Object metric -in 'rendered_fps','p99_ms','sum_waited_card_ms','oom_hresult_lines' | Format-Table -AutoSize
 ```

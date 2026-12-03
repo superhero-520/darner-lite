@@ -17,6 +17,45 @@ param(
     [ValidatePattern('^[1-9]\d*x[1-9]\d*$')][string]$ObservedOutput
 )
 $ErrorActionPreference = 'Stop'
+# Render the same per-pair rows exported to CSV. No paths into a run, save or cache are needed.
+function Format-Value($value, $divisor = 1) {
+    if ($null -eq $value -or "$value" -eq '') { return 'n/a' }
+    ([double]$value / $divisor).ToString('G7', [Globalization.CultureInfo]::InvariantCulture)
+}
+function Write-PairSection($mode, $pair, $rows, $failures) {
+    "<h2>$mode / pair $pair</h2>"
+    $byMetric = @{}
+    foreach ($row in $rows) { $byMetric[$row.metric] = $row }
+    if ($byMetric.ContainsKey('run_valid')) {
+        '<p><strong>Pair unavailable.</strong> ' + [Net.WebUtility]::HtmlEncode($byMetric.run_valid.status) + '</p>'
+        foreach ($reason in $failures) { '<p>' + [Net.WebUtility]::HtmlEncode($reason) + '</p>' }
+        return
+    }
+    $labels = [ordered]@{
+        rendered_fps='Raw rendered FPS'; low1_fps='1% low (FPS)'; low01_fps='0.1% low (FPS)'
+        p50_ms='P50 frame time (ms)'; p95_ms='P95 frame time (ms)'; p99_ms='P99 frame time (ms)'; 'p99.9_ms'='P99.9 frame time (ms)'
+        n_intervals='Complete frame intervals'; first_host_present_ms='Startup to first host Present (ms)'
+        peak_vram_used_mb='Peak DXGI Local usage (MB)'; min_vram_budget_mb='Minimum DXGI Local budget (MB)'
+        peak_shared_used_mb='Peak DXGI Non-Local usage (MB)'; min_shared_budget_mb='Minimum DXGI Non-Local budget (MB)'; n_dxgi_fresh_rows='Rows with fresh DXGI readings'
+        peak_working_set_bytes='Peak process working set (MiB)'; peak_private_bytes='Peak process private bytes (MiB)'
+        n_memory_samples='Process/system memory samples'; peak_system_commit_bytes='Peak system commit (MiB)'; peak_system_commit_pct='Peak system commit (%)'
+        sum_copies_mb='Title-to-host copies (MB)'; sum_tex_uploaded_mb='Texture uploads (MB)'; sum_copyback_mb='Copyback (MB)'
+        sum_waited_card_ms='Fence wait (ms)'; oom_hresult_lines='OOM warning/error log lines'
+    }
+    '<table><thead><tr><th>Metric</th><th>Baseline</th><th>Candidate</th><th>Change</th><th>Coverage</th></tr></thead><tbody>'
+    $missing = [pscustomobject]@{ baseline=$null; candidate=$null; change_pct=$null; status='missing_both' }
+    foreach ($key in $labels.Keys) {
+        $row = if ($byMetric.ContainsKey($key)) { $byMetric[$key] } else { $missing }
+        $divisor = if ($key.EndsWith('_bytes')) { 1MB } else { 1 }
+        $a = Format-Value $row.baseline $divisor
+        $b = Format-Value $row.candidate $divisor
+        $delta = if ($null -ne $row.change_pct) { (Format-Value $row.change_pct) + '%' } else { 'n/a' }
+        $status = [Net.WebUtility]::HtmlEncode($row.status.Replace('_',' '))
+        "<tr><th scope='row'>$($labels[$key])</th><td>$a</td><td>$b</td><td>$delta</td><td>$status</td></tr>"
+    }
+    '</tbody></table>'
+}
+
 $bins = @{baseline=(Get-Item -LiteralPath $Baseline).FullName; candidate=(Get-Item -LiteralPath $Candidate).FullName}
 $seed = Get-Item -LiteralPath $SeedData
 $root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
@@ -38,6 +77,18 @@ if ($ObservedOutput) { $common.ObservedOutput = $ObservedOutput }
 $null = New-Item -ItemType Directory -Path $root
 $report = Join-Path $root 'comparison.csv'
 $runs = Join-Path $root 'runs.csv'
+$html = Join-Path $root 'comparison.html'
+$sceneName = [Net.WebUtility]::HtmlEncode($Scene)
+@"
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Darner paired runs</title>
+<style>body{font:1em system-ui,sans-serif;max-width:64em;margin:2em auto;padding:0 1em}table{border-collapse:collapse;margin-bottom:2em}th,td{padding:.25em .8em;border:1px solid #aaa;text-align:right;font-variant-numeric:tabular-nums}th:first-child,td:last-child{text-align:left}</style></head><body>
+<h1>Darner paired runs</h1><p><strong>Scene</strong> $sceneName</p>
+<p>Raw FPS counts rendered host Presents during the measurement window with frame generation off.
+1% low = 1000 / P99 and 0.1% low = 1000 / P99.9, using frame times in milliseconds.
+Change is relative to the baseline. A zero baseline or missing measurement leaves change unavailable.</p>
+<p>Copy volumes and CPU thread time waiting on GPU fences are totals for the window.
+<a href="comparison.csv">All measured metrics</a> &middot; <a href="runs.csv">Run status and warm-up passes</a></p>
+"@ | Set-Content -LiteralPath $html -Encoding UTF8
 $measure = Join-Path $PSScriptRoot 'Measure-Darner.ps1'
 $compare = Join-Path $PSScriptRoot 'Compare-Darner.ps1'
 foreach ($mode in ($Scenario | Select-Object -Unique)) {
@@ -45,6 +96,7 @@ foreach ($mode in ($Scenario | Select-Object -Unique)) {
         $pairDir = Join-Path $root ("{0}-{1:D2}" -f $mode,$pair)
         $order = if ($pair % 2) { 'baseline','candidate' } else { 'candidate','baseline' }
         $results = @{}
+        $failures = @()
         foreach ($side in $order) {
             # Every pair starts with two empty engine caches. Warm primes the measured cache on the same executable.
             $cache = Join-Path $pairDir "$side-cache"
@@ -66,7 +118,7 @@ foreach ($mode in ($Scenario | Select-Object -Unique)) {
                 [pscustomobject]@{ scenario=$mode; pair=$pair; side=$side; step=$step; completed=(!$errorText); exit_code=$meta.exit_code;
                     adapter=$meta.adapter; dedicated_mib=$meta.dedicated_mib; ram_bytes=$meta.ram_bytes; installed_ram_bytes=$meta.installed_ram_bytes; output_pixels=$meta.output_pixels;
                     oom_hresult_lines=$meta.log_signals.oom_hresult_lines; detail=$errorText } | Export-Csv -LiteralPath $runs -Append -NoTypeInformation -Encoding UTF8
-                if ($errorText) { break }
+                if ($errorText) { $failures += "${side}/${step}: $errorText"; break }
                 if ($step -ne 'prime') { $results[$side] = $runDir }
             }
         }
@@ -76,6 +128,8 @@ foreach ($mode in ($Scenario | Select-Object -Unique)) {
         } else { [pscustomobject]@{ metric='run_valid'; baseline=$results.ContainsKey('baseline'); candidate=$results.ContainsKey('candidate'); change_pct=$null; status='incomplete_pair' } }
         $rows | Select-Object @{n='scenario';e={$mode}},@{n='pair';e={$pair}},metric,baseline,candidate,change_pct,status |
             Export-Csv -LiteralPath $report -Append -NoTypeInformation -Encoding UTF8
+        Write-PairSection $mode $pair $rows $failures | Add-Content -LiteralPath $html -Encoding UTF8
     }
 }
-Write-Host "Per-pair comparison: $report"
+'</body></html>' | Add-Content -LiteralPath $html -Encoding UTF8
+Write-Host "Per-pair comparison: $html ($report)"
