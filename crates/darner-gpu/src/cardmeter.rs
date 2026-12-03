@@ -695,12 +695,11 @@ pub(crate) fn end_named(list: &ID3D12GraphicsCommandList, span: Span, names: &st
 /// two of them (the set is in the order of the names, so a pass has the
 /// same name every frame).
 fn name_of(names: &std::collections::BTreeSet<String>) -> String {
-    let short = |n: &String| n.chars().take(60).collect::<String>();
     let mut first = names.iter();
     match (first.next(), first.next()) {
         (None, _) => "no pipeline (copies, clears, barriers)".to_string(),
-        (Some(a), None) => format!("1 pipeline: {}", short(a)),
-        (Some(a), Some(b)) => format!("{} pipelines: {} / {}", names.len(), short(a), short(b)),
+        (Some(a), None) => format!("1 pipeline: {a:.60}"),
+        (Some(a), Some(b)) => format!("{} pipelines: {a:.60} / {b:.60}", names.len()),
     }
 }
 
@@ -955,6 +954,16 @@ mod tests {
         names.insert("mesh VS_A, pixel PS_B".to_string());
         names.insert("a".repeat(100));
         assert_eq!(name_of(&names), format!("3 pipelines: {} / compute CS_Blur", "a".repeat(60)));
+    }
+
+    #[test]
+    fn the_two_names_are_shortened_independently_at_character_boundaries() {
+        let short_a = "é".repeat(60);
+        let short_b = "🦀".repeat(60);
+        let mut names = std::collections::BTreeSet::from([format!("{short_a}界")]);
+        assert_eq!(name_of(&names), format!("1 pipeline: {short_a}"));
+        names.insert(format!("{short_b}回"));
+        assert_eq!(name_of(&names), format!("2 pipelines: {short_a} / {short_b}"));
     }
 
     #[test]
