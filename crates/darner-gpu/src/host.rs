@@ -4191,6 +4191,23 @@ fn scratch_any_size() -> bool {
     *ON.get_or_init(|| std::env::var_os("DARNER_SCRATCH_ANY_SIZE").is_none_or(|v| v != "0"))
 }
 
+/// Reserve from the one byte limit shared by the upload and shared scratch pools.
+/// Their separate locks allow both kinds of chunk to be returned at the same time.
+fn keep_scratch<T>(pool: &mut Spare<T>, chunk: T, size: u64, held: &AtomicU64, limit: u64) -> Option<T> {
+    if held.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+        n.checked_add(size).filter(|&bytes| bytes <= limit)
+    }).is_err() {
+        return Some(chunk);
+    }
+    pool.bytes += size;
+    pool.kept.push((chunk, size));
+    None
+}
+
+fn scratch_spare_limit() -> u64 {
+    if keep_freed() && !crate::residency::limited_host_ram() { SPARE_KEPT } else { SPARE_MOST }
+}
+
 /// A list is done with `chunks` (it was reset after its submissions ran,
 /// or dropped): kept for the next list, or freed past [`SPARE_MOST`] and
 /// without the pool.
@@ -4208,20 +4225,13 @@ fn give_chunks_to(chunks: Vec<(Chunk, u64)>, shared: bool) {
         let mut spare = pool.lock().unwrap_or_else(|e| e.into_inner());
         for (chunk, size) in chunks {
             let back = if scratch_pool() {
-                let limit = if keep_freed() && !crate::residency::limited_host_ram() {
-                    SPARE_KEPT
-                } else {
-                    SPARE_MOST
-                };
-                let other = ALIVE[4].load(Ordering::Relaxed).saturating_sub(spare.bytes);
-                spare.give(chunk, size, limit.saturating_sub(other))
+                keep_scratch(&mut spare, chunk, size, &ALIVE[4], scratch_spare_limit())
             } else {
                 Some(chunk)
             };
             match back {
                 None => {
                     ALIVE[3].fetch_add(1, Ordering::Relaxed);
-                    ALIVE[4].fetch_add(size, Ordering::Relaxed);
                 }
                 Some(chunk) => {
                     ALIVE[1].fetch_sub(1, Ordering::Relaxed);
@@ -4263,16 +4273,11 @@ fn give_chunks_to(chunks: Vec<(Chunk, u64)>, shared: bool) {
 fn spare_what_fits(chunks: Vec<(Chunk, u64)>) -> Vec<(Chunk, u64)> {
     let mut kept = Vec::new();
     let mut spare = SPARE.lock().unwrap_or_else(|e| e.into_inner());
-    let limit = if keep_freed() && !crate::residency::limited_host_ram() {
-        SPARE_KEPT
-    } else {
-        SPARE_MOST
-    };
+    let limit = scratch_spare_limit();
     for (chunk, size) in chunks {
-        match spare.give(chunk, size, limit) {
+        match keep_scratch(&mut spare, chunk, size, &ALIVE[4], limit) {
             None => {
                 ALIVE[3].fetch_add(1, Ordering::Relaxed);
-                ALIVE[4].fetch_add(size, Ordering::Relaxed);
             }
             Some(chunk) => kept.push((chunk, size)),
         }
@@ -21430,6 +21435,30 @@ mod spare {
         );
         assert_eq!((made.map_err(|e| e.code()), freed, tries.get()), (Err(E_INVALIDARG), 0, 1));
         assert!(!asked_to_free.get());
+    }
+
+    #[test]
+    fn concurrent_scratch_returns_share_one_byte_limit() {
+        use super::{AtomicU64, Ordering, keep_scratch};
+        use std::sync::Barrier;
+        let held = AtomicU64::new(0);
+        let start = Barrier::new(2);
+        let mut pools = [Spare::new(), Spare::new()];
+        std::thread::scope(|scope| {
+            for pool in &mut pools {
+                let (held, start) = (&held, &start);
+                scope.spawn(move || {
+                    start.wait();
+                    keep_scratch(pool, (), 4 << 20, held, 4 << 20)
+                });
+            }
+        });
+        assert_eq!(pools.iter().map(|pool| pool.bytes).sum::<u64>(), 4 << 20);
+        assert_eq!(held.load(Ordering::Relaxed), 4 << 20);
+        for pool in &mut pools {
+            if pool.take(4 << 20).is_some() { held.fetch_sub(4 << 20, Ordering::Relaxed); }
+        }
+        assert!(keep_scratch(&mut pools[0], (), 4 << 20, &held, 4 << 20).is_none());
     }
 
     fn legacy<T>(pool: &mut super::Spare<T>, most: u64) -> Vec<(T, u64)> {
