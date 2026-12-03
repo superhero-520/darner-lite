@@ -1,0 +1,53 @@
+name: Isolated Windows GPU diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Exact source used in the native or Wine comparison
+        type: choice
+        default: native-current
+        options: [native-current, frozen-baseline, frozen-candidate]
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      SOURCE_SHA: ${{ inputs.revision == 'frozen-baseline' && '68cb7c85677733919455b75e8c8ea06821ea3177' || inputs.revision == 'frozen-candidate' && '48462cedd2d9c1f7d26aa758cebb784ab62d2efe' || '361988281f2ee3961ad81dfd4c885aac98a77c07' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: source
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - name: Test evidence parser
+        run: python driver/scripts/tests/test_gpu_diagnostics.py
+      - name: Build test programs and diagnose four isolated cases
+        id: run
+        shell: pwsh
+        working-directory: source
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio x64 C++ Build Tools required' }
+          & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'darner-diag-target'
+          python ../driver/scripts/gpu-diagnostics.py $env:SOURCE_SHA (Join-Path $env:RUNNER_TEMP 'gpu-diagnostics.json')
+      - name: Upload numeric and classified outcomes
+        if: ${{ !cancelled() && steps.run.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gpu-diagnostics-${{ inputs.revision }}-${{ env.SOURCE_SHA }}
+          path: ${{ runner.temp }}/gpu-diagnostics.json
+          if-no-files-found: error
+          retention-days: 30

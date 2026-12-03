@@ -111,3 +111,13 @@ Import-Csv D:\Bench\series01\comparison.csv | Where-Object metric -in 'rendered_
 - `oom_hresult_lines` 是采样时间窗内明确包含 `E_OUTOFMEMORY` 或 `0x8007000E` 的 WARN/ERROR 日志行数。同一失败可能被多层记录，未记录的失败无法计入。`sum_alloc_failed` 读取引擎 CSV 的对应列；当前基线该列为预留空值。报告对缺测列留空并标注 `missing_both`、`missing_baseline` 或 `missing_candidate`。`runs.csv` 保留失败原因和可得的窗口内 OOM 行数。提前退出或缺失有效窗口的对照不出正常性能差值。
 
 无需显卡的检查可运行 `.\Test-Analysis.ps1` 和 `.\Test-DarnerPair.ps1`。前者检查统计、OOM/回收日志、缺测与硬件匹配；后者使用替身检查配对顺序、缓存预热、存档隔离以及单侧失败。云端的脚本验证不能替代原生 Windows、16 GiB 实机负载和画面检查。[配对工具](Invoke-DarnerPair.ps1) · [窗口日志提取](Read-DarnerMemoryLog.ps1)
+
+## Windows 原生故障单项复查
+
+在 Actions 选择 **Isolated Windows GPU diagnostics**，或从本仓库执行以下命令。默认源码 `native-current` 是原生工作区测试失败的 `3619882`。另可选择 `frozen-baseline`（`68cb7c8`）或 `frozen-candidate`（`48462ce`）。
+
+```powershell
+gh workflow run gpu-diagnostics.yml -f revision=native-current
+```
+
+工作流一次构建 GPU 和 shader 两个测试程序，用合成输入在独立进程中运行上传队列、Wave32、Early-Z 和 WARP RayQuery。每项限时 120 秒，失败或超时后继续执行其余用例，最后汇总作业状态。`gpu-diagnostics.json` 给出源码 SHA、测试名、libtest 是否确实启动该项、进程退出码与识别出的错误。测试程序超时被终止时原生退出码留空。仅当捕获到明确的能力门输出、波宽差异、WARP 或 PSO 等诊断时才归类；退出码 3 单独出现时标为 `unknown`。DXR 1.1 不可用但 WARP 用例正常返回时，报告同时注明跳过 PSO 创建。Early-Z 用例原有的可选设备路径不会逐项报告执行覆盖率。归档只含 JSON；每项用例的结果也会出现在作业注释中。
