@@ -866,6 +866,11 @@ void main() {
 
         /// Upload-heap (`GENERIC_READ`) buffer matching production upload rings.
         pub(crate) fn upload_buffer(&self, size: u64) -> (ID3D12Resource, *mut u8, u64) {
+            Self::upload_buffer_on(&self.device, size)
+        }
+
+        /// A mapped upload buffer for tests that need no command list or shaders.
+        pub(crate) fn upload_buffer_on(device: &ID3D12Device, size: u64) -> (ID3D12Resource, *mut u8, u64) {
             let heap = D3D12_HEAP_PROPERTIES {
                 Type: D3D12_HEAP_TYPE_UPLOAD,
                 ..Default::default()
@@ -887,7 +892,7 @@ void main() {
             let mut data = std::ptr::null_mut();
             // SAFETY: plain upload buffer creation and persistent CPU mapping.
             unsafe {
-                self.device
+                device
                     .CreateCommittedResource(
                         &heap,
                         D3D12_HEAP_FLAG_NONE,

@@ -14431,9 +14431,31 @@ mod exact_tests {
 
     #[test]
     fn pressure_retires_idle_exact_views_without_another_miss() {
-        crate::host::host().expect("this exact-view lifetime test needs a D3D12 device");
+        use crate::indirect::tests::WarpHarness;
+        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
+        use windows::Win32::Graphics::Direct3D12::{D3D12CreateDevice, ID3D12Device};
+
+        let mut device: Option<ID3D12Device> = None;
+        // SAFETY: create a basic D3D12 device for the test's mapped buffers.
+        unsafe {
+            if D3D12CreateDevice(None, D3D_FEATURE_LEVEL_11_0, &mut device).is_err() {
+                let warp = crate::host::warp_adapter().expect("a D3D12 adapter or WARP");
+                D3D12CreateDevice(&warp, D3D_FEATURE_LEVEL_11_0, &mut device).expect("a WARP D3D12 device");
+            }
+        }
+        let device = device.expect("D3D12 device");
         let store = ExactStore::new();
         let policy = ExactPolicy { many: super::EXACT_MANY, pool_limit: 4 * EXACT_MIN_ALLOC, count_global: false };
+        // Seed each cache miss with a real mapped COM resource. This runs the ordinary
+        // lookup/reuse/retirement paths without starting the renderer on a hosted runner.
+        let spare = || {
+            let (buffer, data, _) = WarpHarness::upload_buffer_on(&device, EXACT_MIN_ALLOC);
+            let spare = super::RecycledBuffer { buffer, data: data as usize, dirty_len: 0 };
+            assert!(store.pool.lock().unwrap().push_ready(EXACT_MIN_ALLOC, spare, policy.pool_limit).is_ok());
+        };
+        for _ in 0..3 {
+            spare();
+        }
         let view = |at, frame| store.get_or_create(at, 256, frame, policy, || 0, || 0).unwrap();
         let idle = Arc::downgrade(&view(0x1000, 10));
         let list = view(0x2000, 10);
@@ -14443,6 +14465,7 @@ mod exact_tests {
         assert_eq!(store.snapshot(), (3, 0, 0));
         store.trim(12, 0, true);
         assert_eq!(store.snapshot(), (2, 0, 0));
+        spare();
         let replacement = view(0x1000, 12);
         assert!(!idle.ptr_eq(&Arc::downgrade(&replacement)));
         assert!(Arc::ptr_eq(&view(0x2000, 12), &list));
