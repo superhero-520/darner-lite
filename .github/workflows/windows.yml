@@ -117,7 +117,7 @@ jobs:
   compare:
     name: Frozen A/B evidence
     needs: verify
-    if: ${{ !cancelled() && inputs.frozen_ab }}
+    if: ${{ !cancelled() && inputs.frozen_ab && !inputs.publish_v010 }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -155,7 +155,14 @@ jobs:
           persist-credentials: false
       - name: Restore the pinned upstream compile input
         run: python source/scripts/prepare-upstream-bcpack.py --repo source
+      - name: Verify the existing pinned release tag
+        run: |
+          $tag = gh api "repos/$env:GH_REPO/git/ref/tags/v0.1.0" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $tag.object.type -cne 'commit' -or $tag.object.sha -cne $env:VERIFIED_SHA) {
+            throw 'Release tag must identify the pinned source'
+          }
       - name: Build the pinned Windows Release and check version and help
+        id: build
         run: |
           & "$env:GITHUB_WORKSPACE/source/scripts/windows-verify.ps1" -Stage Source
           & "$env:GITHUB_WORKSPACE/source/scripts/windows-verify.ps1" -Stage Release
@@ -194,8 +201,6 @@ jobs:
           "@
           $notesFile = "$env:RUNNER_TEMP/v0.1.0-notes.md"
           Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8
-          gh api "repos/$env:GH_REPO/git/refs" -f ref=refs/tags/v0.1.0 -f "sha=$env:VERIFIED_SHA" > $null
-          if ($LASTEXITCODE) { throw 'Could not create the pinned tag; existing refs were preserved' }
           gh release create v0.1.0 --verify-tag --target $env:VERIFIED_SHA --title "Darner-Lite v0.1.0" --notes-file $notesFile --draft
           if ($LASTEXITCODE) { throw 'Release creation failed; existing tags and releases were preserved' }
           gh release upload v0.1.0 $exe
@@ -217,3 +222,11 @@ jobs:
           gh release edit v0.1.0 --draft=false --latest
           if ($LASTEXITCODE) { throw 'Verified draft publication failed' }
           "Published darner.exe SHA-256 $digest" >> $env:GITHUB_STEP_SUMMARY
+      - name: Preserve the built EXE if publication needs the maintainer account
+        if: failure() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: v0.1.0-native-executable
+          path: ${{ runner.temp }}/darner-target/x86_64-pc-windows-msvc/release/darner.exe
+          if-no-files-found: error
+          retention-days: 1
