@@ -120,8 +120,22 @@ try {
                     'residency::tests::regular_frame_reports_do_not_postpone_the_placement_line')
                 $pipeline += 'cache::tests::hashing_separate_input_slices_keeps_the_contiguous_key'
             }
-            foreach ($pkg in @('darner-gpu', 'darner-pipeline')) {
-                $tests = if ($pkg -eq 'darner-gpu') { $gpu } else { $pipeline }
+            $byPackage = [ordered]@{'darner-gpu'=$gpu; 'darner-pipeline'=$pipeline}
+            if ($env:VERIFY_ROLE -eq 'current') {
+                $byPackage['darner-gpu'] += @(
+                    'ahead::tests::a_full_card_store_needs_no_refill_budget_query',
+                    'pool::tests::parked_block_reservations_share_the_nonlocal_ceiling_between_samples',
+                    'resource::park::tests::each_move_uses_the_budget_from_its_own_sample',
+                    'host::tests::list_close_reports_the_returned_hresult_without_guessing_the_cause',
+                    'bench::tests::byte_deltas_round_trip_at_sub_page_sizes_and_across_a_megabyte',
+                    'cardmeter::tests::the_two_names_are_shortened_independently_at_character_boundaries'
+                )
+                $byPackage['darner-formats'] = @('bcpack::table_file::tests::authenticates_every_byte_and_bounds_the_read')
+                $byPackage['darner-hle'] = @('modules::dstorage::tests::bcpack_cache_initializes_once_for_success_and_failure',
+                    'modules::dstorage::tests::bcpack_table_configuration_errors_identify_the_failure')
+            }
+            foreach ($pkg in $byPackage.Keys) {
+                $tests = $byPackage[$pkg]
                 foreach ($test in $tests) {
                     Invoke-Check $test cargo @('test', '--target', $target, '-p', $pkg, '--locked', '--lib', $test, '--', '--exact') -ExactTest
                 }
