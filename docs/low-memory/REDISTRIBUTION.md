@@ -1,4 +1,8 @@
-# Distribution status for the frozen builds
+# Distribution status
+
+The current main tree loads verified common tables from a local file on first use. The frozen builds below still embed them. Removing public topic refs leaves the original main ancestry reachable. Any history rewrite requires separate owner authorization. [Rights, inventory and containment options](archive/phase3/audit/RIGHTS-AND-CONTAINMENT.md) · [External table setup](../bcpack.md)
+
+## Frozen builds
 
 The workspace declares GPL-3.0-or-later. Preserve the upstream commit history, notices, [license](../../LICENSE) and [credits](../../CREDITS.md). Source releases and corresponding source for binaries also need to account for third-party components. A successful test or asset-policy check is insufficient to clear those components.
 

@@ -3,9 +3,11 @@
 [简体中文](README.zh-CN.md)
 
 darner-lite is a fork of [Darner](https://codefloe.com/TrustNo1/Darner) for Windows PCs with limited GPU and system memory.
-The [low-memory handoff](docs/low-memory/HANDOFF.md) documents the five fixes, test results, and how to measure frame times on an R9000P. See the [native Windows checks](https://github.com/superhero-520/darner-lite/actions/workflows/windows.yml), [upstream replay procedure](docs/low-memory/UPSTREAM.md), and [redistribution notes](docs/low-memory/REDISTRIBUTION.md).
+Development uses one public branch, `main`. Experiments stay in local branches. Review the [integration decisions and recovery instructions](HANDOFF.md), [architecture audit](docs/low-memory/archive/round1/MEMORY-AUDIT.md) and [native Windows verification](https://github.com/superhero-520/darner-lite/actions/workflows/windows.yml).
 
-To reproduce the first comparison on a licensed local checkout, download the [Windows A/B build kit](https://raw.githubusercontent.com/superhero-520/darner-lite/674e7a5d18b47bf9b19777a2fb0d5ddde105b437/darner-lite-local-build-kit.zip). [Phase-two patches and results](https://github.com/superhero-520/darner-lite/tree/review/phase2) · [Isolated RT ownership experiment](https://github.com/superhero-520/darner-lite/tree/experiment/rt-fault-protocol)
+The stable path reclaims unused upload buffers under system commit pressure, limits speculative heap growth, accounts for concurrent parked allocations within the NonLocal budget, and avoids idle DXGI queries. It also reduces CPU allocations in command-list timing labels and records small Host Copy transfers accurately. See the [individual results](docs/low-memory/phase3/budget-review.md) and [frame attribution measurements](docs/low-memory/phase3-frame-attribution.md).
+
+Build with `cargo build --locked --release -p darner --target x86_64-pc-windows-msvc`. BCPack users supply their own lawfully held table with `DARNER_BCPACK_TABLES`. See [table setup](docs/bcpack.md), [third-party distribution review](docs/low-memory/REDISTRIBUTION.md) and the [R9000P A/B/C quick-start](docs/low-memory/R9000P-ABC.md). Hardware FPS and P99 measurements are pending.
 
 **Darner is an emulator for Xbox Series X|S games on Windows PCs.** It runs a game's own code
 natively and emulates the console's system and graphics, from files **you** supply. It is in

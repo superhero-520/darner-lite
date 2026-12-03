@@ -7,13 +7,13 @@
 | 冻结 A/B | `68cb7c85677733919455b75e8c8ea06821ea3177` | `48462cedd2d9c1f7d26aa758cebb784ab62d2efe` | 两侧 Windows x64 Release 交叉构建、Wine 完整测试和源码探针。 |
 | 重放 A/B | `962e4b2e0fb94bbbd4994ca5b94e342a52ba01fc` | `73c2124c0106292b0267b76ccdbb097597665255` | 五项补丁的 `git range-diff` 均为 `=`；两侧重跑五类源码探针；候选通过 Windows 目标全工作区、全特性 Clippy。 |
 
-普通分支 `review/round1` 保留完整架构审计、独立 PR 草稿、测试结果、Git 增量包及可执行探针。在普通克隆根目录运行 `git worktree add --detach ../darner-round1-evidence origin/review/round1` 可单独查看。
+第一轮报告、英文 PR 草稿与重放补丁现归档在 [archive/round1](archive/round1)。原开发分支和原始探针随离线备份保存。当前主线取舍和恢复方式见[项目交接](../../HANDOFF.md)。
 
 ## 第二阶段与发布状态（2026-12-03）
 
 稳定分支沿用 `962e4b2` 上的五项修复 `73c2124`。冻结的第一轮 A/B 仍是表中第一行。保留这两组提交可把上游差异与优化效果分开。已按 `git ls-remote --heads origin` 核对原有九个分支（含 `main`），已有上游历史沿用原 SHA。CodeFloe 后续提交 `de8d420` 在独立工作树上成功重放五个补丁，采用该版本还需 Windows 验证。[上游同步说明](UPSTREAM.md)
 
-第二阶段公开审查分支保存源码差异、回归用例与英文 PR 草稿。普通源码工作树采用 `43eaf1418b271a7f21d649ecd478206f94fe8881` 为基线，依次应用 `patches/01` 至 `04`。实验目录中的 RT 模型另外验证。下载独立构建工具包后，从有权使用的本地源码运行 `Build-LocalAB.ps1`，将输出的 `dist/baseline/darner.exe` 和 `dist/candidate/darner.exe` 传给下方配对工具。[第二阶段审查分支](https://github.com/superhero-520/darner-lite/tree/review/phase2) · [Windows 构建与校验](windows-ci.md)
+四个第二阶段补丁按 `43eaf1418b271a7f21d649ecd478206f94fe8881` 重放。指定来源和树哈希见[归档](archive/phase2)及[三方测试说明](R9000P-ABC.md)。独立的 RT 所有权实验可从本地备份恢复。
 
 | 第二阶段问题 | 复现和当前状态 | 下次验收 |
 | --- | --- | --- |

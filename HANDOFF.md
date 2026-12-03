@@ -1,34 +1,31 @@
-# darner-lite 开发交接
+# Darner-Lite 开发交接
 
-从 [开发与测量说明](docs/low-memory/HANDOFF.md) 查看源码位置、合成负载、实机参数和回退方式。GitHub `main` 的引擎基于 `73c2124`，其上维护构建、验证与测量工具。冻结基准为 `68cb7c85677733919455b75e8c8ea06821ea3177`，对应五项优化版为 `48462cedd2d9c1f7d26aa758cebb784ab62d2efe`。使用 `git ls-remote --heads origin` 可核对当前远端引用。[首轮审计、完整 diff、探针和英文 PR 草稿](https://github.com/superhero-520/darner-lite/tree/review/round1)
+本仓库只在 GitHub 维护 `main`。开发者在本地创建分支，核对上游重叠、检查许可、复现问题并按独立提交验证，再快进整合。运行 `git rev-parse HEAD` 可获得当前精确版本。整合始于 `e01f9e8ede2af9ab919cd236242cb1a65acfa8b9`。引擎固定 Rust 1.98.1，Cargo 锁定依赖。CI 在同一源码 SHA 上记录 MSVC、Windows SDK、Release EXE 的 SHA-256、具名核心回归及完整工作区结果。
 
-| 工作 | 交付入口 |
-| --- | --- |
-| 取得冻结 A/B | [下载可独立分发的 PowerShell 工具包](https://raw.githubusercontent.com/superhero-520/darner-lite/674e7a5d18b47bf9b19777a2fb0d5ddde105b437/darner-lite-local-build-kit.zip)。工具包 SHA-256 为 `19f9df89238549a770daece6ce873c2687cd3d96fb3cf87d7218d5913e67ad8f`。在有权使用的本地完整源码上运行，输出 `dist/baseline/darner.exe` 与 `dist/candidate/darner.exe`。 |
-| 实机采样 | [成对执行工具](docs/low-memory/Invoke-DarnerPair.ps1)。用独立种子存档和相同场景，分别采集冷、热、切换及长跑。`runs.csv` 留存失败与硬件信息，`comparison.csv` 和 `comparison.html` 给出每对结果。 |
-| 第二阶段候选 | [四项源码差异及应用顺序](https://github.com/superhero-520/darner-lite/tree/review/phase2)。完整补丁树为 `9508443d82e3162dae7986b65b6269782bf9ee31`，引擎的 `crates/darner-gpu/src` 子树为 `73d4da178b063a633f847a661a9a82951bfc36ff`。本地集成候选 `candidate/memory-phase2` 还附带传输审计，对上述引擎子树无额外变更。 |
-| RT 满池 | [独立 RT 所有权实验](https://github.com/superhero-520/darner-lite/tree/experiment/rt-fault-protocol)。运行 `rustc --edition=2024 --test rt_fault_turnover.rs` 后执行测试程序。生产路径保持原有页槽生命周期；接入复用前须证明目录发布、旧录制列表重提、多队列完成值及内容可恢复性。 |
-| 上游与发布 | [补丁重放](docs/low-memory/UPSTREAM.md) · [原始 EXE 发布审计](docs/low-memory/REDISTRIBUTION.md) · [经审查版本的发行流程](release/README.md)。冻结程序所含 BCPack 表的再分发依据仍待确认。既有公开历史中可达该文件。 |
+## 已整合与待验证项目
 
-## GitHub 同步
+| 来源 | 主线取舍 | 证据 |
+|---|---|---|
+| 首轮 `68cb7c8 → 48462ce` 和 `962e4b2 → 73c2124` | 五项已随 `73c2124` 进入原 main。包括 commit 压力下释放未提交的 ahead 缓冲、限制停泊空堆、RT 地址扫描去重、无复制的 shader key、定时输出 placement。此次未重复应用 | [架构与首轮结果](docs/low-memory/archive/round1/MEMORY-AUDIT.md) |
+| 第二阶段四项，以 `43eaf14` 为基线 | 主线采用当前预算样本决定 park/promote 和按实际 HRESULT 报告 Close 失败。平滑预留策略需测 7.5–8 GiB 稳态；重录 OOM state prelude 需实卡在途读取及输出验证。这两项保留在本地候选 `f1505c0` | [逐项审查](docs/low-memory/phase3/budget-review.md) · [原生对照及四项补丁](docs/low-memory/archive/phase2) |
+| 第三阶段内存与 CPU 开销 | 共享预算按已准入的块累计扣减；ahead 满池时跳过双分段 DXGI 查询；命令列表标签截取借用字符串；Host Copy 保留每帧小额传输的字节精度；捕获进程 GPU 引擎与 CPU 利用率 | [预算及并发回归](docs/low-memory/phase3/budget-review.md) · [帧时间归因](docs/low-memory/phase3-frame-attribution.md) |
+| BCPack 与着色器测试 | 首次 BCPack 请求校验自备表，缺失或损坏返回明确错误。着色器回归区分默认 Wave64 和显式 Wave32；Early-Z 深度输出夹具实际写入所声明的 SV_Depth | [BCPack](docs/bcpack.md) · [原生 CI](https://github.com/superhero-520/darner-lite/actions/workflows/windows.yml) |
+| RT fault 页槽复用 | 满池后的所有权、旧列表重提、公平准入和多队列 fence 实验保留在本地 `experiment/rt-native-phase3`。实测 WARP 支持这些合成用例；真实游戏中旧页内容的可恢复性、命令引用和画面仍待验证。生产路径不启用页复用 | [WARP 作业](https://github.com/superhero-520/darner-lite/actions/runs/47047139874) |
 
-目标为公共仓库 `superhero-520/darner-lite`，账户 `superhero-520` 已通过 HTTPS 推送内容和工作流，并成功调用 `workflow_dispatch`。本次同步保留了 CodeFloe 上游 remote。读取仓库 Actions 管理设置的 API 曾返回 403，已成功执行的推送和调度有各自独立的权限记录。另一次 403 发生在 CLI 跟随临时 Actions 存储下载链接时，通过官方 GitHub 工件连接器取回并校验了元数据。上述两种 403 均无需更换 Git 凭据。
+4/6/8/16 GiB 合成预算与 Windows WARP 可以验证决策及引用顺序。R9000P 的基础 FPS、1% Low、P99、峰值内存、画面与分页仍需实机数据。最新核对的 CodeFloe 上游为 `8a7ff4c02b9616a2a772b2a1389b94cb1d361390`。其可选停泊堆碎片阈值和可选 TLAS fresh buffer 与本轮的并发额度、空池轮询和页所有权是不同路径；保留本地对照。上游 #340 的重复上传实验也在进行。[上游同步与安全预检](docs/low-memory/UPSTREAM.md)
 
-## 原生验证与接续开发
+## 构建、测试与复原
 
-冻结两版的 EXE SHA-256、原生测试目标及失败名对照，以独立证据分支的[原生结果总表](https://github.com/superhero-520/darner-lite/blob/review/phase2/reports/native/RESULTS.md)为准。该表在工件到齐后更新，保留历史 CI 的限时策略差异以及每个二进制的来源。第二阶段四项精准回归和基准工具的两套 PowerShell 测试已在原生 Windows 通过。GitHub Windows Server 2022 的 A/B 与第二阶段检查按不同 SHA 执行。[冻结 A/B](https://github.com/superhero-520/darner-lite/actions/runs/47031785024) · [第二阶段原生回归](https://github.com/superhero-520/darner-lite/actions/runs/47032323148) · [实机统计脚本的 Windows 测试](https://github.com/superhero-520/darner-lite/actions/runs/47034022134)
-
-先测原始冻结对照，复现同机基础帧率和异常场景，再逐项引入第二阶段补丁。预算策略在 7.5–8 GiB 附近会更保守，应对照 Non-Local 用量、重新上传量和 P99。对于 OOM，记录失败操作和首次 HRESULT，另取设备移除原因、系统提交量、Local 及 Non-Local 预算。实机继续使用原画质，特别检查纹理闪烁、黑块、设备丢失和长跑稳定性。已测的决策次数、测试时间均不能换算为真实游戏 FPS。[上游重叠与实机验收](https://github.com/superhero-520/darner-lite/blob/review/phase2/reports/upstream-overlap.md)
-
-## 从上次云端交付无损恢复第二阶段源码
-
-任务的本地附件 `darner-lite-phase2-source-delta.bundle` 大小为 34,336 字节，SHA-256 为 `a33e4b47130b2ca3630aa562fe07a4e01a268fc4dc697c8c0df15f664a4c8b41`。它以先前完整仓库包中实际存在的 `79500ecb5a5f17d9a100df747d27a2873da6d5b5` 为前置提交。已从上一份仓库包的 `main` 导入增量到全新裸库，复核两个关键树并通过 `git fsck`。可在包含该前置提交的本地克隆中执行以下命令。`restored/` 是本地引用命名空间。
-
-```sh
-git bundle verify /path/to/darner-lite-phase2-source-delta.bundle
-git fetch /path/to/darner-lite-phase2-source-delta.bundle 'refs/heads/*:refs/heads/restored/*'
-git rev-parse restored/candidate/memory-phase2:crates/darner-gpu/src
-git worktree add --detach ../darner-phase2 restored/candidate/memory-phase2
+```powershell
+cargo build --locked --release --target x86_64-pc-windows-msvc -p darner
+.\target\x86_64-pc-windows-msvc\release\darner.exe --version
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo fmt --all -- --check
+cargo test --locked --workspace --no-fail-fast
 ```
 
-四个可恢复引用包括集成候选 `f1505c0`、预算开发 `d557a35`、传输和诊断 `2264539` 与 RT 源码实验 `6ab879d`。没有本地附件时，可以从公开的 `review/phase2` 重放相同源码差异。
+在装有 MSVC x64 和 Windows SDK 的开发者 PowerShell 中运行。BCPack 仅在用到时读取合法持有的本地文件。格式、Clippy、核心及完整 Windows 作业分别保留实际结果，失败的工作区也有 CI 清单。R9000P 工具从合法的本地源码准备 A、B、C，复制种子存档并隔离运行目录，保留失败及重试。B→C 跨越上游修订；归因这四项修复时应另用 `43eaf14` 对照。[一键操作与恢复](docs/low-memory/R9000P-ABC.md)
+
+原始独立提交和历史树保存在经空仓库恢复验证的本地 Git 备份中。完整备份含历史 BCPack 表，只能在授权环境内保存。主线保有审查过的文本补丁、作者与提交记录，以及原生测试结果。老的增量包、全部工作树及未采纳的实验可由本地快照继续开发。历史报告中出现的旧分支名为记录当时的引用。GitHub 分支删除无法清除 main 祖先中的原表；可见性变更及历史重写须另行授权。[分支盘点](docs/low-memory/phase3/BRANCH-AUDIT.md) · [历史分发审计](docs/low-memory/archive/phase3/audit/RIGHTS-AND-CONTAINMENT.md)
+
+下一步在 R9000P 做冻结场景与过场的 A/B/C 快测，再测为期一小时的稳定性；按 CPU 工作、队列等待、Host Copy、PSO 编译和分页事件归因。独立开发 RT 实验，继续调查 WARP 适配器、剩余 shader 断言及完整工作区失败。引擎 Release 需要源码、依赖及二进制的许可审核和同一 main SHA 的通过记录。[发行门禁](release/README.md)

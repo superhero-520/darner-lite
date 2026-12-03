@@ -2,12 +2,9 @@
 
 darner-lite 基于 [Darner](https://codefloe.com/TrustNo1/Darner)，研究 Windows PC 在独立显存和系统内存紧张时的资源分配、缓存与帧时间。首轮针对 4、6、8 GiB 模拟预算验证了五项修复。实际 R9000P 上的基础 FPS、P99 和画面稳定性仍待同机对照。
 
-- [低内存开发交接](docs/low-memory/HANDOFF.md) 记录了五项独立修复、上游版本及测试范围。
-- [Windows 原生构建](https://github.com/superhero-520/darner-lite/actions/workflows/windows.yml) 按提交构建，输出来源、校验值和测试结果。
-- [上游同步](docs/low-memory/UPSTREAM.md) 说明如何在独立工作树上重放补丁。
-- [发布条件](docs/low-memory/REDISTRIBUTION.md) 记录源码与完整可执行文件的再分发差异。
+公共开发分支为 `main`。第一轮五项修复、停泊纹理的当次预算采样、NonLocal 并发分配上限、满池时跳过 DXGI 查询以及命令列表诊断已进入稳定路径。RT 页槽复用和 OOM prelude 重录留在本地实验分支。各项取舍和复原方法见[开发交接](HANDOFF.md)。
 
-从已有、获准使用的本地源码一键构建冻结基线和五项优化版，可下载[Windows A/B 构建工具包](https://raw.githubusercontent.com/superhero-520/darner-lite/674e7a5d18b47bf9b19777a2fb0d5ddde105b437/darner-lite-local-build-kit.zip)。另见[第二阶段补丁及结果](https://github.com/superhero-520/darner-lite/tree/review/phase2)与[独立 RT 实验](https://github.com/superhero-520/darner-lite/tree/experiment/rt-fault-protocol)。
+从合法持有的本地源码运行三版本快测，工具会隔离存档与缓存，并保留失败及中断记录。BCPack 解码需通过 `DARNER_BCPACK_TABLES` 指定自备的合法外部表。[R9000P 操作说明](docs/low-memory/R9000P-ABC.md) · [BCPack 配置](docs/bcpack.md) · [Windows 原生构建](https://github.com/superhero-520/darner-lite/actions/workflows/windows.yml) · [发行审计](docs/low-memory/REDISTRIBUTION.md)
 
 ## Windows 本机构建
 

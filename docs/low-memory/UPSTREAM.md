@@ -1,6 +1,6 @@
 # Replaying Darner changes
 
-The GitHub repository is the downstream. CodeFloe maintains the upstream. Use a full clone with the five independent review branches. Fetch new upstream commits before deciding which ones to adopt.
+The GitHub repository is the downstream. CodeFloe maintains the upstream. Use main and its archived, digest-checked text patches. Fetch new upstream commits before deciding which ones to adopt.
 
 ```sh
 git clone https://github.com/superhero-520/darner-lite.git
@@ -11,7 +11,7 @@ git rev-parse upstream/main
 python scripts/replay-low-memory.py ../darner-replay --onto upstream/main
 ```
 
-The script uses five immutable patch commits from the first round. It creates a new local branch and worktree, and skips changes that already have a matching upstream patch. It refuses to reuse an existing destination or branch. Run `git status` in the new worktree if a conflict stops a replay. Inspect the upstream implementation before deciding whether to continue or skip the commit. Use `git cherry-pick --abort` there to cancel.
+The script uses the original local commits when available and otherwise reads the five reviewed mail patches archived on main. It creates a new local branch and worktree, and skips changes that already have a matching upstream patch. It refuses to reuse an existing destination or branch. Run `git status` in the new worktree if a conflict stops a replay. Inspect the upstream implementation before deciding whether to continue or skip the commit. Use `git cherry-pick --abort` there to cancel.
 
 Review the resulting `git range-diff`, build the Windows target, and run each core regression. Record the upstream SHA, the patches and the results before proposing a fast-forward or reviewed merge to the downstream. Keep experimental RT changes and upstream submissions separate. The script does not push or change the checked-out downstream branch.
 
