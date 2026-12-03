@@ -36,3 +36,9 @@ jobs:
       - name: Paired run and report fixtures
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: ./docs/low-memory/Test-DarnerPair.ps1
+      - name: Process GPU engine fixtures
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: ./docs/low-memory/Test-DarnerGpuEngine.ps1
+      - name: Three-version failure and resume fixtures
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: ./docs/low-memory/Test-DarnerAbc.ps1

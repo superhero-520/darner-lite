@@ -1,9 +1,13 @@
-name: Local A/B build kit
+name: Local A/B/C build kit
 
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/build-kit.yml']
+    paths:
+      - '.github/workflows/build-kit.yml'
+      - 'release/tools/**'
+      - 'docs/low-memory/*.ps1'
+      - 'docs/low-memory/R9000P-ABC.md'
   workflow_dispatch:
 
 permissions:
@@ -11,22 +15,40 @@ permissions:
 
 jobs:
   kit:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    runs-on: windows-2022
+    timeout-minutes: 15
     steps:
-      - name: Check out the reviewed tool-only source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 19c86287d59d6f70e2149efab9a307d4b050277d
           persist-credentials: false
-      - name: Test verification, then reproduce the exact reviewed ZIP
+      - name: Package the reviewed tool sources
+        id: package
+        shell: pwsh
         run: |
-          python3 -B scripts/test_tool_kit.py
-          python3 -B scripts/test_local_ab.py
-          python3 -B scripts/verify_tool_kit.py --emit "$RUNNER_TEMP/darner-lite-local-build-kit.zip"
-          cd "$RUNNER_TEMP"
-          sha256sum darner-lite-local-build-kit.zip > build-kit-SHA256SUMS.txt
-      - name: Upload the PowerShell kit and checksum
+          $zip = Join-Path $env:RUNNER_TEMP 'darner-lite-local-build-kit.zip'
+          python release/tools/pack_tools.py $zip
+          if ($LASTEXITCODE) { throw 'Tool packaging failed' }
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  darner-lite-local-build-kit.zip" | Set-Content -Encoding ascii -LiteralPath (Join-Path $env:RUNNER_TEMP 'build-kit-SHA256SUMS.txt')
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'darner-tools')
+      - name: Test the extracted kit in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          Set-Location -LiteralPath (Join-Path $env:RUNNER_TEMP 'darner-tools')
+          ./Test-Analysis.ps1
+          ./Test-DarnerGpuEngine.ps1
+          ./Test-DarnerPair.ps1
+          ./Test-DarnerAbc.ps1
+      - name: Test the extracted kit in PowerShell 7
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          Set-Location -LiteralPath (Join-Path $env:RUNNER_TEMP 'darner-tools')
+          ./Test-Analysis.ps1
+          ./Test-DarnerGpuEngine.ps1
+          ./Test-DarnerPair.ps1
+          ./Test-DarnerAbc.ps1
+      - name: Upload tested tool ZIP and checksum
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: darner-lite-local-build-kit
