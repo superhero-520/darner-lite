@@ -48,6 +48,16 @@ jobs:
       - name: Locked Release build, smoke tests and SHA-256
         if: ${{ !cancelled() && steps.source.outcome == 'success' }}
         run: ./driver/scripts/windows-verify.ps1 -Stage Release
+      - name: Upload native Release checksums before the test suite
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: build-manifest-${{ matrix.role }}-${{ env.VERIFIED_SHA }}
+          path: |
+            ${{ runner.temp }}/darner-evidence/Source.json
+            ${{ runner.temp }}/darner-evidence/Release.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Source asset policy
         if: ${{ !cancelled() && steps.source.outcome == 'success' }}
         run: ./driver/scripts/windows-verify.ps1 -Stage Policy
@@ -60,7 +70,7 @@ jobs:
       - name: Clippy with all features
         if: ${{ !cancelled() && steps.source.outcome == 'success' }}
         run: ./driver/scripts/windows-verify.ps1 -Stage ClippyAll
-      - name: Upstream formatting snapshot
+      - name: Rustfmt check
         if: ${{ !cancelled() && steps.source.outcome == 'success' }}
         run: ./driver/scripts/windows-verify.ps1 -Stage Format
       - name: Full workspace tests
