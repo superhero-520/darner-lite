@@ -145,6 +145,11 @@ fn card_pressure(was: bool, budget: u64, used: u64) -> bool {
     budget == 0 || used >= budget / 100 * if was { 65 } else { 80 }
 }
 
+/// Query the adapter only if the worker could add a card buffer to the store.
+fn wants_card_buffer(wanted: bool, stored: usize, goal: usize, room: impl FnOnce() -> bool) -> bool {
+    wanted && stored < goal && room()
+}
+
 fn system_commit_free() -> Option<u64> {
     use crate::memcalls::ps::{K32GetPerformanceInfo, PERFORMANCE_INFORMATION};
     let mut info = PERFORMANCE_INFORMATION {
@@ -343,11 +348,12 @@ fn fill() {
         let card_wanted = CARD_WANTED.load(Ordering::Relaxed);
         // On the card only while it has room to spare: a store there must not take what
         // textures need (seven tenths of the budget; the title's own copies stop at eight).
-        let card_room = card_wanted
-            && host.video_memory().is_none_or(|[budget, used, ..]| used + SIZE <= budget / 100 * card_pct());
+        let refill_card = wants_card_buffer(card_wanted, card, card_want, || {
+            host.video_memory().is_none_or(|[budget, used, ..]| used + SIZE <= budget / 100 * card_pct())
+        });
         let (more_shared, more_card) = (
             shared < want && !ram_high,
-            card < card_want && card_room && !ram_high && !card_high,
+            refill_card && !ram_high && !card_high,
         );
         if trim_on_critical(
             &SHARED, &CARD, more_shared || more_card, &mut commit_checked, Instant::now(), crate::residency::critical_commit,
@@ -356,7 +362,8 @@ fn fill() {
             continue;
         }
         if !more_shared && !more_card {
-            if !said && shared >= want && (card >= want || !card_room) && card_wanted {
+            // Until the first lot is complete, card_want equals want.
+            if !said && shared >= want && !refill_card && card_wanted {
                 said = true;
                 tracing::info!(
                     "buffers of 64 KiB made ahead (DARNER_BUFFERS_AHEAD={}): {} the CPU maps, {} on the card, in store {:.1} s after \
@@ -420,6 +427,25 @@ fn fill() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_card_store_needs_no_refill_budget_query() {
+        let reads = std::cell::Cell::new(0);
+        let room = |enough| {
+            reads.set(reads.get() + 1);
+            enough
+        };
+        for _ in 0..50 {
+            assert!(!wants_card_buffer(true, 512, 512, || room(true)));
+            assert!(!wants_card_buffer(true, 512, 64, || room(true)));
+            assert!(!wants_card_buffer(false, 511, 512, || room(true)));
+        }
+        assert_eq!(reads.get(), 0);
+        // A take or a higher goal makes admission consult the current budget again.
+        assert!(!wants_card_buffer(true, 511, 512, || room(false)));
+        assert!(wants_card_buffer(true, 511, 512, || room(true)));
+        assert_eq!(reads.get(), 2);
+    }
 
     #[test]
     fn ram_pressure_has_hysteresis() {
