@@ -65,7 +65,7 @@ pub(crate) fn room(memory: Option<[u64; 4]>) {
     // So too with `DARNER_TEX_PARK=1` over the park's own target: its
     // texture blocks are shut to new copies then ([`CARD_OVER`]) and go as
     // they empty.
-    let park_trim = park_on() && card_over(memory, park_card_target());
+    let park_trim = park_on() && memory.is_some_and(|[budget, used, ..]| used > park_card_target(budget));
     let texture_limit = if texture_trim && card_over_target(memory) || park_trim { 0 } else { texture_limit };
     if texture_trim || park_trim {
         SPARES.store(texture_limit, Ordering::Relaxed);
@@ -1010,17 +1010,13 @@ pub(crate) fn park_on() -> bool {
         if on {
             tracing::info!(
                 "texture park: a texture the card has no room for is made whole in the PC's memory, never from its small levels; \
-                 texture blocks on the card are made only while the card has room and is under {} MB (DARNER_TEX_PARK=1)",
-                park_card_target() >> 20
+                 texture blocks on the card are made only under the park target ({} MB until the first budget reading; DARNER_TEX_PARK=1)",
+                park_card_target(0) >> 20
             );
         }
         on
     })
 }
-
-/// The card's budget as the last texture pass had it (DXGI's figure, the
-/// player's video memory limit applied); 0 before the first pass.
-static CARD_BUDGET: AtomicU64 = AtomicU64::new(0);
 
 /// The park's card target for a card of `budget` bytes (0: not known yet)
 /// with the player's limit `limit_mb` and `DARNER_TEX_PARK_CARD_MB` as
@@ -1060,7 +1056,7 @@ pub(crate) fn park_target_with(budget: u64, limit_mb: Option<u64>, given_mb: Opt
 
 /// The card's use (DXGI's figure) over which no texture block is made on it
 /// with [`park_on`] ([`park_target_of`]; `DARNER_TEX_PARK_CARD_MB` sets it).
-pub(crate) fn park_card_target() -> u64 {
+pub(crate) fn park_card_target(budget: u64) -> u64 {
     static SET: std::sync::OnceLock<(Option<u64>, Option<u64>, u64)> = std::sync::OnceLock::new();
     let &(limit, given, percent) = SET.get_or_init(|| {
         let mb = |name: &str| std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok()).filter(|mb| *mb > 0);
@@ -1080,7 +1076,7 @@ pub(crate) fn park_card_target() -> u64 {
     // copies of title buffers and frame generation came to 2.3 GB at 1440p), so a share of
     // the budget left a 12 GB card too little and a 16 GB card more than it needed.
     let less = if PARK_LESS_SETTLED.load(Ordering::Relaxed) { 0 } else { PARK_LESS.load(Ordering::Relaxed) };
-    park_target_less_kept(park_target_with(CARD_BUDGET.load(Ordering::Relaxed), limit, given, percent), less)
+    park_target_less_kept(park_target_with(budget, limit, given, percent), less)
 }
 
 /// `DARNER_TEX_PARK_LESS_SETTLE=1` (off, under test): the room `DARNER_TEX_PARK_LESS_MB` takes
@@ -1194,9 +1190,8 @@ pub(crate) fn park_target_less_kept(target: u64, kept: u64) -> u64 {
 /// The texture pass's word on card blocks ([`card_may_grow`]) and parked
 /// blocks ([`refresh_park_shared_room`]).
 pub(crate) fn park_card_room(room: bool, memory: Option<[u64; 4]>) {
-    if let Some([budget, used, shared_budget, shared_used]) = memory {
+    if let Some([_, used, shared_budget, shared_used]) = memory {
         park_less_settle(used);
-        CARD_BUDGET.store(budget, Ordering::Relaxed);
         PC_SHARED[0].store(shared_budget, Ordering::Relaxed);
         PC_SHARED[1].store(shared_used, Ordering::Relaxed);
     }
@@ -1206,7 +1201,8 @@ pub(crate) fn park_card_room(room: bool, memory: Option<[u64; 4]>) {
     // (frame generation on) 798 MB of copies had their second side in the PC's memory, the
     // card's time went from 38 to 113 ms a frame and the game from 14.8 to 6.7 fps (runs
     // f-base and f-room80, 2026-12-01).
-    let target = park_target_less_kept(park_card_target(), crate::shadow::card_room_kept());
+    let target = park_card_target(memory.map_or(0, |m| m[0]));
+    let target = park_target_less_kept(target, crate::shadow::card_room_kept());
     CARD_ROOM.store(card_may_grow(room, memory, target), Ordering::Relaxed);
     CARD_HEADROOM.store(card_headroom(room, memory, target), Ordering::Relaxed);
     CARD_OVER.store(card_over(memory, target), Ordering::Relaxed);
@@ -2852,7 +2848,7 @@ pub(crate) fn park_report(frame: u64, memory: Option<[u64; 4]>) {
          (the aim: 0)",
         mb(used),
         mb(budget),
-        mb(park_card_target()),
+        mb(park_card_target(budget)),
         card_blocks,
         mb(card_blocks * BLOCK),
         mb(card_free),

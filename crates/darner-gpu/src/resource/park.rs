@@ -128,6 +128,12 @@ fn plan(used: u64, target: u64, pending: u64) -> (u64, u64) {
     (park, promote)
 }
 
+/// Weigh the use against the budget DXGI returned alongside it. The draw
+/// thread can be between texture passes while this worker takes its sample.
+fn plan_from_sample([budget, used, ..]: [u64; 4], pending: u64) -> (u64, u64) {
+    plan(used, crate::pool::park_card_target(budget), pending)
+}
+
 /// How a copy that may move was used: no slot shows it, its slots are idle,
 /// their use is not known, or it was used lately. The order parking takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -168,9 +174,9 @@ fn tick() {
         return;
     }
     st.next_ms = now_ms + EVERY_MS;
-    let Some([_, used, ..]) = host.video_memory() else { return };
+    let Some(memory) = host.video_memory() else { return };
     let pending = st.pending.iter().map(|&(_, b)| b).sum();
-    let (mut park_need, promote_room) = plan(used, crate::pool::park_card_target(), pending);
+    let (mut park_need, promote_room) = plan_from_sample(memory, pending);
     if !crate::pool::park_shared_room() {
         park_need = 0;
     }
@@ -401,6 +407,20 @@ mod tests {
 
     fn c(at: usize, bytes: u64, used: u64, block_full: u64) -> Candidate {
         Candidate { at, raw: at + 1, bytes, used, parked: false, block_full }
+    }
+
+    #[test]
+    fn each_move_uses_the_budget_from_its_own_sample() {
+        for budget in [4, 8, 6, 16, 4].map(|gib| gib << 30) {
+            let target = crate::pool::park_card_target(budget);
+            // Compute expected values using the configured target so this
+            // also covers a caller's explicit fixed target or budget cap.
+            for used in [target.saturating_add(MIB), target, target.saturating_sub(BAND + MIB)] {
+                let expected = plan(used, target, 0);
+                assert_eq!(plan_from_sample([budget, used, 8 << 30, 1 << 30], 0), expected);
+                assert_eq!(plan_from_sample([budget, used, 0, 0], 0), expected);
+            }
+        }
     }
 
     #[test]
