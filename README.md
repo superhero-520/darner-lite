@@ -1,6 +1,7 @@
-<p align="center"><img src="docs/darner-logo.png" alt="Darner" width="260"></p>
+# darner-lite
 
-# Darner
+darner-lite is a fork of [Darner](https://codefloe.com/TrustNo1/Darner) for Windows PCs with limited GPU and system memory.
+The [low-memory handoff](docs/low-memory/HANDOFF.md) documents the five fixes, test results, and how to measure frame times on an R9000P.
 
 **Darner is an emulator for Xbox Series X|S games on Windows PCs.** It runs a game's own code
 natively and emulates the console's system and graphics, from files **you** supply. It is in
@@ -58,7 +59,9 @@ early development: one game runs so far, and compatibility with others varies.
 
 ## Quick start: how to run it
 
-**The easy way: one file, nothing to build**
+To run this fork, follow [Building darner-lite](#building-darner-lite).
+
+**Running an upstream Darner release**
 
 1. Download `darner.exe` from the
    [latest release](https://codefloe.com/TrustNo1/Darner/releases/latest).
@@ -249,15 +252,15 @@ In F1, **CONTROLS** selects Auto, Keyboard, Gamepad, or DualSense (Native). Save
     aiming disabled, the existing **F1 > MOUSE AND KEYBOARD** mode uses the
     custom keys and sensitivity in `bindings.ini`.
 
-**Building it yourself instead**
+### Building darner-lite
 
 Install [Rust](https://rustup.rs) and the
 [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 with "Desktop development with C++", then in PowerShell:
 
 ```powershell
-git clone https://codefloe.com/TrustNo1/Darner
-cd Darner
+git clone https://github.com/superhero-520/darner-lite.git
+cd darner-lite
 .\Get-NVIDIA-DLSS.cmd
 powershell -ExecutionPolicy Bypass -File scripts\play-nvidia.ps1 -Exe 'D:\Games\MyDump\game_scarlett_master.exe'
 ```
@@ -2147,8 +2150,8 @@ and later have this feature. GeForce GTX 10 series cards lack it even with the
 Agility SDK installed.
 
 ```powershell
-git clone https://codefloe.com/TrustNo1/Darner
-cd Darner
+git clone https://github.com/superhero-520/darner-lite.git
+cd darner-lite
 copy darner.example.toml darner.toml      # then set game_dir to your dump's folder, outside this one
 .\Get-NVIDIA-DLSS.cmd                        # once: NVIDIA's DLSS and frame generation files, about 70 MB
 .\Get-D3D12.cmd                              # once, Windows 10 only: Microsoft's newer Direct3D 12 runtime, about 22 MB
