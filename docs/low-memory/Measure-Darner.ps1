@@ -15,6 +15,11 @@ param(
     [ValidateRange(10,86400)][int]$Seconds = 180,
     [ValidateRange(5,3600)][int]$Warmup = 30,
     [ValidateSet(0,4096,6144,8192)][int]$BudgetMiB = 0,
+    [ValidateSet('single','cold','warm','transition','soak','prime')][string]$Scenario = 'single',
+    [string]$CacheDir,
+    [string]$ExpectedGpu,
+    [ValidateSet(0,4,6,8)][int]$ExpectedVramGiB = 0,
+    [ValidateRange(0,1024)][int]$ExpectedRamGiB = 0,
     [string]$TestHome = "$env:LOCALAPPDATA\Darner-R9000P-ab"
 )
 $ErrorActionPreference = 'Stop'
@@ -24,7 +29,9 @@ $title = (Get-Item -LiteralPath $GameExe).FullName
 $dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $TestHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($TestHome)
 if (Test-Path -LiteralPath $dir) { throw "Choose a new run folder: $dir" }
-foreach ($path in $dir, $TestHome) {
+if (!$CacheDir) { $CacheDir = Join-Path $TestHome 'cache' }
+$CacheDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CacheDir)
+foreach ($path in $dir, $TestHome, $CacheDir) {
     for ($p = [IO.DirectoryInfo]$path; $null -ne $p; $p = $p.Parent) {
         $gitDir = Join-Path $p.FullName '.git'
         if ((Test-Path -LiteralPath $gitDir -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $gitDir 'HEAD'))) {
@@ -68,7 +75,7 @@ $start.UseShellExecute = $false
 $sessionHome = Join-Path $TestHome ('sessions\' + [guid]::NewGuid().ToString('N'))
 $start.EnvironmentVariables['DARNER_HOME'] = $sessionHome
 $start.EnvironmentVariables['DARNER_DATA_DIR'] = Join-Path $TestHome 'data'
-$start.EnvironmentVariables['DARNER_CACHE_DIR'] = Join-Path $TestHome 'cache'
+$start.EnvironmentVariables['DARNER_CACHE_DIR'] = $CacheDir
 foreach ($name in 'DARNER_HOME_PICKED','DARNER_CACHE_DIR_PICKED','DARNER_PRELOAD','DARNER_CLEAR_SHADERS') {
     $start.EnvironmentVariables.Remove($name)
 }
@@ -82,13 +89,30 @@ switch ($RayTracing) {
     'off' { $start.Arguments += ' --set DARNER_HW_RT=0 --set DARNER_BVH_BUILDER=0' }
 }
 if ($BudgetMiB) { $start.Arguments += " --set DARNER_VRAM_BUDGET_MB=$BudgetMiB" }
-$gpus = @(Get-CimInstance Win32_VideoController | Sort-Object DeviceID | ForEach-Object { "$($_.Name) $($_.DriverVersion)" })
-$meta = [ordered]@{ scene=$Scene; seconds=$Seconds; warmup=$Warmup; cap_mib=$BudgetMiB; console=$Console;
+$gpus = @()
+try { $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | Sort-Object DeviceID | ForEach-Object { "$($_.Name) $($_.DriverVersion)" }) } catch { Write-Warning 'Windows driver inventory unavailable.' }
+# AdapterRAM from Win32_VideoController is a 32-bit value. Use the selected host
+# adapter's DXGI DedicatedVideoMemory from the Darner log, including on hybrid laptops.
+$ramBytes = $null
+$system = $null
+try { $system = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop; $ramBytes = $system.TotalPhysicalMemory } catch { Write-Warning 'Windows physical memory inventory unavailable.' }
+$installedBytes = $null
+try {
+    $modules = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop)
+    if ($modules.Count -and !($modules | Where-Object { !$_.Capacity })) { $installedBytes = ($modules | Measure-Object Capacity -Sum).Sum }
+} catch { Write-Warning 'Installed DIMM capacities unavailable.' }
+$ramClassBytes = if ($installedBytes) { $installedBytes } else { $ramBytes }
+$meta = [ordered]@{ scene=$Scene; scenario=$Scenario; seconds=$Seconds; warmup=$Warmup; cap_mib=$BudgetMiB; console=$Console;
     resolution=$(if ($Console -eq 'series-x') { $SeriesXResolution } else { 'series-s' }); rt=$RayTracing; texture=$TextureQuality;
-    fps_cap=$FpsCap; output_pixels=$null; effective=$null; dlss=$Dlss; framegen='off'; gpu_drivers=$gpus; adapter=$null; os=[Environment]::OSVersion.VersionString;
+    fps_cap=$FpsCap; output_pixels=$null; effective=$null; dlss=$Dlss; framegen='off'; gpu_drivers=$gpus; adapter=$null; dedicated_mib=$null; ram_bytes=$ramBytes; installed_ram_bytes=$installedBytes; model=$system.Model; log_signals=$null; first_host_present_ms=$null; os=[Environment]::OSVersion.VersionString;
     build_sha256=(Get-FileHash -LiteralPath $bin -Algorithm SHA256).Hash; start_us=$null; end_us=$null; completed=$false }
 $metadata = Join-Path $dir 'run.json'
 $meta | ConvertTo-Json | Set-Content -LiteralPath $metadata -Encoding UTF8
+if ($ExpectedRamGiB -and (!$ramClassBytes -or [Math]::Abs($ramClassBytes / 1GB - $ExpectedRamGiB) -gt 1)) {
+    throw "Requested $ExpectedRamGiB GiB RAM (1 GiB tolerance); Windows reported $ramClassBytes bytes. See run.json."
+}
+$log = @()
+$launchUs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() * 1000L
 $proc = [Diagnostics.Process]::Start($start)
 try {
     Write-Host "Darner log folder: $sessionHome\logs"
@@ -105,9 +129,19 @@ try {
         ($settings -match '^DARNER_(?:FRAMEGEN(?:_X)?|FSR_FRAMEGEN)=[1-9]')) { throw 'Unexpected effective console, Present path or frame generation in Darner log.' }
     if (($Dlss -ne 'off') -ne ($settings -contains 'DARNER_DLSS=1')) { throw 'Effective DLSS availability differs from request. Check the Darner log.' }
     $meta.effective = $settings
+    Write-Host "Scenario: $Scenario. Scene or repeatable route: $Scene"
     $null = Read-Host 'Reach the checkpoint, then press Enter here and return focus to the game during warm-up'
     if ($proc.WaitForExit(1000 * $Warmup)) { throw "Darner exited before sampling (code $($proc.ExitCode))." }
     if (!(Test-Path -LiteralPath $csv)) { throw 'No frame CSV. Check that the renderer started and the build supports DARNER_BENCH_CSV.' }
+    if ($ExpectedGpu -or $ExpectedVramGiB) {
+        $initial = & "$PSScriptRoot/Read-DarnerMemoryLog.ps1" -Log $log[0].FullName
+        if ($ExpectedGpu -and (!$initial.adapter -or $initial.adapter.IndexOf($ExpectedGpu, [StringComparison]::OrdinalIgnoreCase) -lt 0)) {
+            throw "Expected GPU containing '$ExpectedGpu'; Darner reported '$($initial.adapter)'."
+        }
+        if ($ExpectedVramGiB -and ($null -eq $initial.dedicated_mib -or [Math]::Abs($initial.dedicated_mib - 1024 * $ExpectedVramGiB) -gt 256)) {
+            throw 'Selected adapter does not match the requested dedicated VRAM class (256 MiB tolerance), or DXGI hardware identity is unavailable.'
+        }
+    }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $meta.start_us = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() * 1000L
     $meta.end_us = $meta.start_us + [long]$Seconds * 1000000L
@@ -127,23 +161,14 @@ try {
     } finally { $writer.Dispose() }
     Write-Host 'Measurement window finished. Play for a few more frames, then quit normally to finish the CSV.'
     $proc.WaitForExit()
-    # The swap chain can change between the boot screens and the scene. Inspect logged
-    # dimensions after sampling so that log reads never contend with the measurement.
-    $size = $null
-    $changes = Select-String -LiteralPath $log[0].FullName -Pattern "presenting to a window|the swap chain's buffers were made again for another size or format|host device on the card the monitor is on"
-    foreach ($change in $changes) {
-        $line = $change.Line
-        if ($line -match 'host device on the card the monitor is on.*?\badapter=(.+?)\s+own_memory_mb=') {
-            $meta.adapter = $Matches[1]
-            continue
-        }
-        if ($line -notmatch '^(\S+Z)\s.*?\bwidth=(\d+)\s+height=(\d+)') { continue }
-        $at = [DateTimeOffset]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeMilliseconds() * 1000L
-        $pixels = "$($Matches[2])x$($Matches[3])"
-        if ($at -ge $meta.end_us) { break }
-        if ($at -ge $meta.start_us -and $size -and $size -ne $pixels) { throw 'Swap chain size changed during the measurement.' }
-        $size = $pixels
-    }
+    $signals = & "$PSScriptRoot/Read-DarnerMemoryLog.ps1" $log[0].FullName $meta.start_us $meta.end_us
+    $meta.log_signals = $signals
+    $meta.adapter = $signals.adapter
+    $meta.dedicated_mib = $signals.dedicated_mib
+    if ($signals.resized) { throw 'Swap chain size changed during the measurement.' }
+    $size = $signals.output_pixels
+    $first = Import-Csv -LiteralPath $csv | Select-Object -First 1
+    if ($first -and [long]$first.unix_us -ge $launchUs) { $meta.first_host_present_ms = ([long]$first.unix_us - $launchUs) / 1000.0 }
     if ($size -and $ObservedOutput -and $size -ne $ObservedOutput) { throw "Swap chain $size differs from the operator's $ObservedOutput." }
     $meta.output_pixels = if ($size) { $size } else { $ObservedOutput }
     $meta['output_source'] = if ($size) { 'swap_chain_log' } else { 'operator' }
@@ -152,5 +177,24 @@ try {
     $meta.completed = $proc.ExitCode -eq 0
     $meta | ConvertTo-Json | Set-Content -LiteralPath $metadata -Encoding UTF8
     if (!$meta.completed) { throw "Darner exited with code $($proc.ExitCode). Partial artifacts are in $dir." }
-} finally { $proc.Dispose() }
+} catch {
+    # Keep failed runs alongside successful ones. Never start a paired run while
+    # this process is still using the adapter or writing into its private save directory.
+    if ($Scenario -ne 'single' -and !$proc.HasExited) {
+        Write-Warning "Capture stopped: $($_.Exception.Message) Quit this Darner instance normally to finish recording the failed run."
+        $proc.WaitForExit()
+    }
+    throw
+} finally {
+    try {
+        if (!$meta.completed) {
+            if ($proc.HasExited) { $meta['exit_code'] = $proc.ExitCode }
+            if ($log.Count -eq 1) {
+                $signals = & "$PSScriptRoot/Read-DarnerMemoryLog.ps1" $log[0].FullName $meta.start_us $meta.end_us
+                $meta.log_signals = $signals; $meta.adapter = $signals.adapter; $meta.dedicated_mib = $signals.dedicated_mib
+            }
+            $meta | ConvertTo-Json | Set-Content -LiteralPath $metadata -Encoding UTF8
+        }
+    } finally { $proc.Dispose() }
+}
 & "$PSScriptRoot/Compare-Darner.ps1" -Baseline $dir

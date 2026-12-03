@@ -64,3 +64,29 @@ $common = @{ GameExe='D:\Games\MyDump\game_scarlett_master.exe'; Scene='city-cam
 ```
 
 [采集脚本](Measure-Darner.ps1) 启用 Darner 的异步帧 CSV，关闭插帧并检查 Present 路径、画幅和配置。它还每两秒读取进程 Working Set、Private Bytes 与系统提交量。[对照脚本](Compare-Darner.ps1) 输出 P50/P95/P99/P99.9、基础 FPS、低帧率、Local/Non-Local 用量及预算、拷贝与等待计数。0.1% Low 需要足够长的窗口；记录 `n_intervals`。`-BudgetMiB 4096/6144/8192` 仅改变引擎计划上限，默认 0 使用系统预算。先对照原生预算并检查黑块、闪烁、CPU/GPU 等待与分页，需要定位 WDDM 迁移时采集本地 ETW。脚本已通过 PowerShell 7.4.19 合成回归和模拟采集。[统计测试](Test-Analysis.ps1)
+
+## 成对采集冷启动、热缓存、切场景与长跑
+
+在 Windows PowerShell 中从本目录运行。`SeedData` 指向本机单独准备的 Darner 存档种子目录。工具为每次启动复制种子，游戏只收到当次运行的私有 `data` 路径。`Out` 使用仓库外的新目录。不要把游戏目录、缓存或日志用作种子。脚本复用本机自有的游戏文件。
+
+```powershell
+$bench = @{
+    Baseline = 'D:\Darner-A-B\baseline\target\release\darner.exe'
+    Candidate = 'D:\Darner-A-B\candidate\target\release\darner.exe'
+    GameExe = 'D:\Games\MyDump\game_scarlett_master.exe'
+    SeedData = 'D:\Bench\seed-data'; Out = 'D:\Bench\series01'
+    Console = 'series-s'; Dlss = 'off'; Scene = 'city A-to-B-to-A at the same checkpoints'
+    ExpectedGpu = 'RTX 3060 Laptop'; ExpectedRamGiB = 16; ExpectedVramGiB = 6; Warmup = 30; Seconds = 180; SoakSeconds = 3600
+}
+.\Invoke-DarnerPair.ps1 @bench -Scenario cold,warm,transition,soak -Pairs 3
+Import-Csv D:\Bench\series01\runs.csv | Format-Table -AutoSize
+Import-Csv D:\Bench\series01\comparison.csv | Where-Object metric -in 'rendered_fps','p99_ms','sum_waited_card_ms','oom_hresult_lines' | Format-Table -AutoSize
+```
+
+每对交替 AB 与 BA。`cold` 从两个空的 Darner 缓存启动，记录启动到第一个 host Present 的毫秒数和固定窗口的帧时间。`warm` 先给每个程序单独训练一轮，再用同一个缓存与重新复制的初始存档测量。`transition` 和 `soak` 各自从独立缓存和存档开始；切场景时须在控制台回车后的预热期内返回游戏，按相同路线、时点切换，长跑按 `SoakSeconds` 计时。安装的驱动缓存、OS 文件缓存和环境温度仍由测试人员控制。种子、输出目录和游戏之间不共享可写存档。退出游戏后工具继续下一侧。
+
+- 选择的 GPU 名称和专用显存来自 Darner 创建 D3D12 设备时记录的 `adapter`、`own_memory_mb`，显存以 MiB 计。驱动和已安装 DIMM 容量来自 Windows CIM，另记 OS 可见物理内存。混合显卡机器以 Darner 实际使用的适配器为准。`ExpectedGpu` 按名称片段匹配。`ExpectedVramGiB`（4、6、8，允许 256 MiB 枚举差异）与 `ExpectedRamGiB`（允许 1 GiB）可选；与期望不符或无法验证时保留失败运行。`BudgetMiB` 是引擎预算上限，单独记录。
+- `tex_let_go_mb` 是被回收的 host texture copy 字节数（十进制 MB），同一资源重建再回收可以再次计入；`idle_let_go_runs` 是 idle sweep 运行次数。`ahead_trim_nominal_bytes` 据日志的 shared/card 句柄数乘 65,536 计算。三种口径衡量不同事件，不能相加当作实际驻留下降。`peak_title_copies_mb` 是活跃 host 副本覆盖的 title 字节，`sum_copies_mb`、`sum_copyback_mb` 和 `sum_waited_card_ms` 分别记录上传准备路径复制、写回差异字节和线程等待 Fence 的累计耗时。
+- `oom_hresult_lines` 是采样时间窗内明确包含 `E_OUTOFMEMORY` 或 `0x8007000E` 的 WARN/ERROR 日志行数。同一失败可能被多层记录，未记录的失败无法计入。`sum_alloc_failed` 读取引擎 CSV 的对应列；当前基线该列为预留空值。报告对缺测列留空并标注 `missing_both`、`missing_baseline` 或 `missing_candidate`。`runs.csv` 保留失败原因和可得的窗口内 OOM 行数。提前退出或缺失有效窗口的对照不出正常性能差值。
+
+无需显卡的检查可运行 `.\Test-Analysis.ps1` 和 `.\Test-DarnerPair.ps1`。前者检查统计、OOM/回收日志、缺测与硬件匹配；后者使用替身检查配对顺序、缓存预热、存档隔离以及单侧失败。云端的脚本验证不能替代原生 Windows、16 GiB 实机负载和画面检查。[配对工具](Invoke-DarnerPair.ps1) · [窗口日志提取](Read-DarnerMemoryLog.ps1)

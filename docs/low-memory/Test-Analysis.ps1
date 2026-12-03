@@ -7,6 +7,21 @@ $meta = @{ scene='fixture'; seconds=1; warmup=30; cap_mib=0; console='series-s';
 function Save-Meta($value, $folder) { $value | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $folder 'run.json') }
 $times = 900000,1100000,1200000,1300000,1800000,2000000
 try {
+    $log = Join-Path $dir 'synthetic.log'
+    @('1970-01-01T00:00:00Z INFO host: host device on the card the monitor is on adapter=Test Laptop GPU own_memory_mb=6144',
+      '1970-01-01T00:00:00Z WARN host: synthetic (0x8007000E)',
+      '1970-01-01T00:00:00Z INFO host: presenting to a window width=1920 height=1080',
+      '1970-01-01T00:00:01Z WARN host: synthetic E_OUTOFMEMORY (0x8007000e)',
+      '1970-01-01T00:00:01Z INFO host: text mentioning E_OUTOFMEMORY',
+      '1970-01-01T00:00:01Z INFO ahead: idle buffers of 64 KiB made ahead released under critical commit pressure shared=3 card=5',
+      '1970-01-01T00:00:02Z WARN host: synthetic E_OUTOFMEMORY',
+      '1970-01-01T00:00:03Z INFO host: presenting to a window width=2560 height=1440') | Set-Content -LiteralPath $log
+    $signals = & "$PSScriptRoot/Read-DarnerMemoryLog.ps1" $log $meta.start_us $meta.end_us
+    if ($signals.oom_hresult_lines -ne 1 -or $signals.ahead_trim_nominal_bytes -ne 524288 -or $signals.ahead_trim_lines -ne 1 -or
+        $signals.adapter -ne 'Test Laptop GPU' -or $signals.dedicated_mib -ne 6144 -or $signals.output_pixels -ne '1920x1080' -or $signals.resized) { throw 'Bad measured log window.' }
+    $noLog = & "$PSScriptRoot/Read-DarnerMemoryLog.ps1" (Join-Path $dir 'absent') $meta.start_us $meta.end_us
+    if ($null -ne $noLog.oom_hresult_lines -or $null -ne $noLog.dedicated_mib) { throw 'Missing log treated as evidence.' }
+    $meta.log_signals = $signals; $meta.dedicated_mib = $signals.dedicated_mib; $meta.ram_bytes = 16GB
     Save-Meta $meta $dir
     $rows = @(for ($i=0; $i -lt $times.Count; $i++) {
         $ms = if ($i -gt 0) { ($times[$i]-$times[$i-1])/1000 } else { 5 }
@@ -14,7 +29,7 @@ try {
         [pscustomobject]@{unix_us=$times[$i];host_row=($i+1);rows_lost=0;present_status=0;frame_ms=$ms;
             vram_age_ms=$age;vram_used_mb=$(if ($age -gt 2000) { 999 } else { 888 });vram_budget_mb=950;
             shared_used_mb=0;shared_budget_mb=2048;staging_mb=1;host_tex_copies_mb=2;copies_mb='1.2';
-            tex_uploaded_mb='0.25';copyback_mb=0;waited_card_ms=2;card_lists_ms='';tex_let_go=0;tex_remade=0;dropped=0}
+            tex_uploaded_mb='0.25';copyback_mb=0;waited_card_ms=2;card_lists_ms='';tex_let_go=0;tex_remade=0;dropped=0;tex_let_go_mb='1.5';alloc_failed=''}
     })
     $frameFile = Join-Path $dir 'frames.csv'
     $rows | Export-Csv -NoTypeInformation -LiteralPath $frameFile
@@ -24,15 +39,20 @@ try {
     $a = & $cmp $dir
     if ($a.n_intervals -ne 3 -or $a.rendered_fps -ne 4 -or $a.p50_ms -ne 100 -or $a.p99_ms -ne 500 -or
         $a.low1_fps -ne 2 -or $a.peak_vram_used_mb -ne 888 -or $a.peak_shared_used_mb -ne 0 -or
-        $a.peak_system_commit_pct -ne 80 -or $null -ne $a.sum_card_lists_ms -or $a.sum_copies_mb -ne 4.8) { throw 'Bad summary.' }
-    $identical = @(& $cmp $dir $dir | Where-Object { $null -ne $_.change_pct -and $_.change_pct -ne 0 })
+        $a.peak_system_commit_pct -ne 80 -or $null -ne $a.sum_card_lists_ms -or $a.sum_copies_mb -ne 4.8 -or $a.sum_tex_let_go_mb -ne 6 -or $null -ne $a.sum_alloc_failed -or
+        $a.oom_hresult_lines -ne 1 -or $a.ram_bytes -ne 16GB -or $a.dedicated_mib -ne 6144) { throw 'Bad summary.' }
+    $same = @(& $cmp $dir $dir)
+    if (($same | Where-Object metric -eq sum_alloc_failed).status -ne 'missing_both' -or ($same | Where-Object metric -eq sum_waited_card_ms).status -ne 'observed') { throw 'Unavailable and measured counters were conflated.' }
+    $identical = @($same | Where-Object { $null -ne $_.change_pct -and $_.change_pct -ne 0 })
     if ($identical.Count) { throw 'Bad identical A/B comparison.' }
     $other = Join-Path $dir 'other'
     $null = New-Item -ItemType Directory -Path $other
     Copy-Item -LiteralPath $frameFile,(Join-Path $dir 'memory.csv') -Destination $other
-    $meta.scene='other scene'; Save-Meta $meta $other
+    $meta.ram_bytes=8GB; Save-Meta $meta $other
+    try { & $cmp $dir $other; throw 'Mixed memory sizes were accepted.' } catch { if ($_.Exception.Message -notlike '*Run parameters differ: ram_bytes*') { throw } }
+    $meta.ram_bytes=16GB; $meta.scene='other scene'; Save-Meta $meta $other
     try { & $cmp $dir $other; throw 'Mixed scenes were accepted.' } catch { if ($_.Exception.Message -notlike '*Run parameters differ*') { throw } }
     $rows | Where-Object host_row -ne 3 | Export-Csv -NoTypeInformation -LiteralPath $frameFile
     try { & $cmp $dir; throw 'Row gap was accepted.' } catch { if ($_.Exception.Message -notlike '*Incomplete or refused*') { throw } }
-    Write-Host 'PASS: frame percentiles, time window, stale/missing counters, comparison, row gaps and scene mismatch.'
+    Write-Host 'PASS: frame percentiles, stale/missing counters, OOM/trim log windows, physical memory and scene mismatch, row gaps.'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }

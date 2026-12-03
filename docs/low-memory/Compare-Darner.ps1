@@ -9,6 +9,9 @@ function Read-Number([string]$value) {
     if ([double]::IsNaN($n) -or [double]::IsInfinity($n) -or $n -lt 0) { throw "Invalid counter: $value" }
     return $n
 }
+function Get-Field($obj, $key) {
+    if ($null -ne $obj -and $obj.PSObject.Properties[$key]) { return $obj.$key }
+}
 function Quantile($sorted, [double]$q) { $sorted[[int][Math]::Ceiling($sorted.Count * $q) - 1] }
 function Read-Run([string]$dir) {
     $meta = Get-Content -Raw -LiteralPath (Join-Path $dir 'run.json') | ConvertFrom-Json
@@ -25,15 +28,21 @@ function Read-Run([string]$dir) {
     $lost = 0L
     $gaps = 0L
     $m = [ordered]@{}
-    $max = @('staging_mb','host_tex_copies_mb','vram_used_mb','shared_used_mb')
+    $max = @('staging_mb','host_tex_copies_mb','title_copies_mb','vram_used_mb','shared_used_mb')
     $min = @('vram_budget_mb','shared_budget_mb')
-    $sum = @('copies_mb','tex_uploaded_mb','copyback_mb','waited_card_ms','card_lists_ms','tex_let_go','tex_remade','dropped')
+    $sum = @('copies_mb','tex_uploaded_mb','copyback_mb','waited_card_ms','card_lists_ms','tex_let_go','tex_remade','dropped','tex_let_go_mb','tex_remade_mb','idle_let_go_runs','idle_let_go_ms','tex_made','alloc_failed','copies_ms','copyback_ms','prep_ms','shader_hits','shader_misses')
+    $maxFields = $null
+    $sumFields = $null
     $fresh = 0
     foreach ($k in $max) { $m["peak_$k"] = $null }
     foreach ($k in $min) { $m["min_$k"] = $null }
     foreach ($k in $sum) { $m["sum_$k"] = $null }
     Import-Csv -LiteralPath (Join-Path $dir 'frames.csv') | ForEach-Object {
         $row = $_
+        if ($null -eq $sumFields) {
+            $sumFields = @($sum | Where-Object { $row.PSObject.Properties[$_] })
+            $maxFields = @($max | Where-Object { $row.PSObject.Properties[$_] })
+        }
         $at = [long]$row.unix_us
         $id = [long]$row.host_row
         if ($at -lt $from) { $before = $true }
@@ -51,7 +60,7 @@ function Read-Run([string]$dir) {
             $age = Read-Number $row.vram_age_ms
             $isFresh = $null -ne $age -and $age -le 2000
             if ($isFresh) { $fresh++ }
-            foreach ($k in $max) {
+            foreach ($k in $maxFields) {
                 if (!$isFresh -and $k -in 'vram_used_mb','shared_used_mb') { continue }
                 $val = Read-Number $row.$k
                 if ($null -ne $val -and ($null -eq $m["peak_$k"] -or $val -gt $m["peak_$k"])) { $m["peak_$k"] = $val }
@@ -62,7 +71,7 @@ function Read-Run([string]$dir) {
                     if ($null -ne $val -and ($null -eq $m["min_$k"] -or $val -lt $m["min_$k"])) { $m["min_$k"] = $val }
                 }
             }
-            foreach ($k in $sum) {
+            foreach ($k in $sumFields) {
                 $val = Read-Number $row.$k
                 if ($null -ne $val) { $m["sum_$k"] += $val }
             }
@@ -73,6 +82,13 @@ function Read-Run([string]$dir) {
         throw "Incomplete or refused/occluded frame window in $dir (before=$before after=$after intervals=$($frames.Count) gaps=$gaps dropped_rows=$lost unsuccessful_presents=$invalid). Inspect frames.csv and memory.csv."
     }
     $frames.Sort()
+    $m['first_host_present_ms'] = Get-Field $meta 'first_host_present_ms'
+    $m['dedicated_mib'] = Get-Field $meta 'dedicated_mib'
+    $m['ram_bytes'] = Get-Field $meta 'ram_bytes'
+    $m['installed_ram_bytes'] = Get-Field $meta 'installed_ram_bytes'
+    $signals = Get-Field $meta 'log_signals'
+    foreach ($k in 'oom_hresult_lines','ahead_trim_lines','ahead_trim_nominal_bytes') { $m[$k] = Get-Field $signals $k }
+    $m['shader_hit_pct'] = if ($null -ne $m.sum_shader_hits -and $null -ne $m.sum_shader_misses -and ($m.sum_shader_hits + $m.sum_shader_misses) -gt 0) { 100 * $m.sum_shader_hits / ($m.sum_shader_hits + $m.sum_shader_misses) }
     $m['rendered_fps'] = $inWindow / [double]$meta.seconds
     foreach ($q in 50,95,99,99.9) { $m[('p{0}_ms' -f $q.ToString($inv))] = Quantile $frames ($q / 100) }
     $m['low1_fps'] = 1000 / $m['p99_ms']
@@ -100,11 +116,21 @@ $a = Read-Run $Baseline
 if (!$Candidate) { [pscustomobject]$a.metrics; return }
 $b = Read-Run $Candidate
 foreach ($key in 'scene','seconds','warmup','cap_mib','console','dlss','framegen','gpu_drivers','adapter','os','resolution','rt','texture','fps_cap','output_pixels','effective') {
-    if (($a.meta.$key -join '|') -cne ($b.meta.$key -join '|')) { throw "Run parameters differ: $key" }
+    if (((Get-Field $a.meta $key) -join '|') -cne ((Get-Field $b.meta $key) -join '|')) { throw "Run parameters differ: $key" }
+}
+# Older run.json files describe a single run and lack hardware capacity values.
+# Report missing capacity measurements in the table. Reject known mismatches.
+$scenarioA = Get-Field $a.meta 'scenario'; $scenarioB = Get-Field $b.meta 'scenario'
+if (!$scenarioA) { $scenarioA = 'single' }; if (!$scenarioB) { $scenarioB = 'single' }
+if ($scenarioA -ne $scenarioB) { throw 'Run parameters differ: scenario' }
+foreach ($key in 'dedicated_mib','ram_bytes','installed_ram_bytes') {
+    $left = Get-Field $a.meta $key; $right = Get-Field $b.meta $key
+    if ($null -ne $left -and $null -ne $right -and $left -ne $right) { throw "Run parameters differ: $key" }
 }
 foreach ($k in $a.metrics.Keys) {
     $base = $a.metrics[$k]
     $new = $b.metrics[$k]
     $delta = if ($null -ne $base -and $null -ne $new -and $base -ne 0) { [math]::Round(100 * ($new - $base) / $base, 2) }
-    [pscustomobject]@{ metric=$k; baseline=$base; candidate=$new; change_pct=$delta }
+    $status = if ($null -eq $base -and $null -eq $new) { 'missing_both' } elseif ($null -eq $base) { 'missing_baseline' } elseif ($null -eq $new) { 'missing_candidate' } else { 'observed' }
+    [pscustomobject]@{ metric=$k; baseline=$base; candidate=$new; change_pct=$delta; status=$status }
 }
