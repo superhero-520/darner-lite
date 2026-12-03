@@ -4,8 +4,11 @@ The assessed target is the default-feature, locked Release build of `darner` for
 `x86_64-pc-windows-msvc` using Rust 1.98.1. Recheck the final release commit on
 the native builder. A clean review requires the exact tagged project source,
 build scripts, locked dependency sources, copyright notices and provenance for
-any additional compiled material. This directory records inputs and provides
-local checks. It grants no permission for external BCPack data.
+any additional compiled material. This directory records dependency inputs and provides local checks. The
+original decoder requires the upstream common table during compilation. This
+source tar excludes the table. Distribution of an executable incorporating it
+requires separate rights covering that exact component and a compatible way to
+provide the necessary build inputs to recipients.
 
 ## Build inputs and notices
 

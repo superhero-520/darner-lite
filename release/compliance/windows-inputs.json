@@ -2,7 +2,7 @@
   "target": "x86_64-pc-windows-msvc",
   "root": "darner",
   "profile": "release",
-  "cargo_lock_lf_sha256": "15b5c2c4935c580caf1c0a4168cc6c6fd47831350ddfe9a4a1d3e4a868c3b180",
+  "cargo_lock_lf_sha256": "af62b5918ef7f80cf530608d85a3b5ce41ce04b0029fe888f5e407b504592a4e",
   "rust_src_url": "https://static.rust-lang.org/dist/2026-09-03/rust-src-1.98.1.tar.xz",
   "source_archive_members": {
     "crates/aho-corasick-1.1.5.crate": "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba",

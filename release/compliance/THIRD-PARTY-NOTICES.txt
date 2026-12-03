@@ -686,7 +686,7 @@ Darner upstream credits
 
 This repository was restarted with a single first commit on 2026-12-01. The code is the work of
 everyone below, who wrote the commits of the history before that, and of the projects named in
-the README's Credits section. Thank you.
+the [technical reference's Credits section](REFERENCE.md#credits). Thank you.
 
 The graphics-heap twin, the 256-byte constant buffers and the conditional flag stores come from a contributor's performance fork (the "scarlett" branch, 2026-12-02).
 
@@ -1176,8 +1176,8 @@ The BC2 constants in `crates/darner-formats/src/bcpack_bc2_tables.rs` and the
 BC2 reconstruction are adapted from Xbox2Windows, revision
 `d049001ab9a906588f47868277b77e9a00e27053`, under the following licence.
 The lane scheduling algorithm is a port of the MIT silicon-rans decoder via
-Xbox2Windows and Mandy. The external common format table has a separate origin. The repository license
-excludes it. See [asset policy](asset-policy.md) and [runtime configuration](bcpack.md#external-common-format-table).
+Xbox2Windows and Mandy. The separate common binary table is an unchanged upstream build input. Upstream
+excludes it from the project license. See [asset policy](asset-policy.md#upstream-bcpack-build-input).
 
 ## Xbox2Windows
 
