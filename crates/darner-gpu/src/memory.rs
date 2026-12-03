@@ -176,6 +176,17 @@ struct Packed {
     header: u64,
 }
 
+/// Keep one sweep slot per address, including when streaming replaces its
+/// structure before the sweep visits it. The old length is still needed to
+/// give up the old structure's ownership of its pages.
+fn record_packed(packed: &mut HashMap<u64, Packed>, order: &mut Vec<u64>, address: u64, next: Packed) -> Option<Packed> {
+    let old = packed.insert(address, next);
+    if old.is_none() {
+        order.push(address);
+    }
+    old
+}
+
 struct Memory {
     /// The CPU's entries (number, offset), and the copy shaders read.
     directory: (*mut u32, Arc<Shadow>),
@@ -667,9 +678,8 @@ impl Memory {
     /// of seconds, for as long as such a structure stays in the scene (seen
     /// when streaming in fast, where new structures often reuse the
     /// addresses of ones streamed out).
-    fn replaced(&mut self, address: u64) {
-        let Some(packed) = self.packed.remove(&address) else { return };
-        for page in address / PAGE..=(address + packed.len - 1) / PAGE {
+    fn replaced(&mut self, address: u64, old_len: u64) {
+        for page in address / PAGE..=(address + old_len - 1) / PAGE {
             if let Some(held) = self.pages.get_mut(&page) {
                 held.owners = held.owners.saturating_sub(1);
             }
@@ -703,13 +713,12 @@ impl Memory {
         for _ in 0..self.packed_order.len().div_ceil(SWEEP) {
             self.packed_sweep = (self.packed_sweep + 1) % self.packed_order.len();
             let address = self.packed_order[self.packed_sweep];
-            if !self.packed.contains_key(&address) {
+            if !self.there(address) {
+                self.gone(address);
                 self.packed_order.swap_remove(self.packed_sweep);
                 if self.packed_order.is_empty() {
                     break;
                 }
-            } else if !self.there(address) {
-                self.gone(address);
             }
         }
     }
@@ -846,20 +855,17 @@ impl Memory {
             }
             return;
         };
-        if let Some(known) = self.packed.get_mut(&address) {
-            let soon = known.frame + AGAIN >= self.frame;
-            known.frame = self.frame;
-            if known.header == header && soon {
+        let next = Packed { frame: self.frame, len, header };
+        let old = record_packed(&mut self.packed, &mut self.packed_order, address, next);
+        let last = (address + len - 1) / PAGE;
+        if let Some(same) = old.as_ref().filter(|p| p.header == header) {
+            if same.frame + AGAIN >= self.frame {
                 return;
             }
-            if known.header != header {
-                self.replaced(address);
+        } else {
+            if let Some(previous) = old {
+                self.replaced(address, previous.len);
             }
-        }
-        let last = (address + len - 1) / PAGE;
-        if !self.packed.contains_key(&address) {
-            self.packed.insert(address, Packed { frame: self.frame, len, header });
-            self.packed_order.push(address);
             for page in page..=last {
                 let new = self.copy_of(page).is_none();
                 if new && !self.place(page) {
@@ -1762,6 +1768,28 @@ mod tests {
         assert_eq!(packed_len(header(0x8102_0007, 5)), None);
         assert_eq!(packed_len(header(0x8102_0006, 0)), None);
         assert_eq!(packed_len(header(0x8102_0006, 1 << 21)), None);
+    }
+
+    #[test]
+    fn replacement_structures_share_the_address_sweep_slot() {
+        let mut packed = HashMap::new();
+        let mut order = Vec::new();
+        for frame in 0..1024 {
+            for address in [0x10000, 0x20000] {
+                let header = 0x8102_0006 | ((1 + frame % 2) << 32);
+                let next = Packed { frame, len: packed_len(header).unwrap(), header };
+                let old = record_packed(&mut packed, &mut order, address, next);
+                if frame == 0 {
+                    assert!(old.is_none());
+                } else {
+                    let old = old.unwrap();
+                    assert_eq!(old.frame, frame - 1);
+                    assert_eq!(old.len, (2 + (frame - 1) % 2) * 64);
+                }
+            }
+        }
+        assert_eq!(order, [0x10000, 0x20000]);
+        assert_eq!(packed.len(), order.len());
     }
 
     #[test]
