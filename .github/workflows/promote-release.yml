@@ -1,0 +1,107 @@
+name: Promote a reviewed Windows release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag approved in release/approved.json on main
+        required: true
+        type: string
+      publish:
+        description: Publish after verification
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            release/approved.json
+            scripts/verify-promotion.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Read the reviewed source and approval
+        id: select
+        shell: pwsh
+        run: python scripts/verify-promotion.py select $env:TAG
+      - name: Check out the approved source snapshot
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ steps.select.outputs.source }}
+          path: source
+          persist-credentials: false
+      - name: Check CI provenance, sources, notices and package digests
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/verify-promotion.py verify $env:TAG --source source --assets "$env:RUNNER_TEMP/release-assets"
+      - name: Smoke test the exact approved Windows executable
+        shell: pwsh
+        run: |
+          $exe = "$env:RUNNER_TEMP/release-assets/darner.exe"
+          $version = & $exe --version
+          if ($LASTEXITCODE -or "$version" -notmatch '^darner [0-9A-Za-z.+-]+$') { throw 'Release version check failed' }
+          Write-Host $version
+          & $exe --help
+          if ($LASTEXITCODE) { throw 'Release help check failed' }
+      - name: Hand verified files to the publisher
+        if: inputs.publish
+        id: handoff
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}/release-assets/
+          if-no-files-found: error
+          retention-days: 1
+    outputs:
+      artifact: ${{ steps.handoff.outputs.artifact-id }}
+      approval: ${{ steps.select.outputs.approval }}
+
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      VERIFIED_APPROVAL: ${{ needs.verify.outputs.approval }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          sparse-checkout: |
+            release/approved.json
+            scripts/verify-promotion.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+      - name: Verify the current approval and create a new tag and release
+        shell: bash
+        run: |
+          set -euo pipefail
+          assets="$RUNNER_TEMP/release-assets"
+          sha=$(python scripts/verify-promotion.py recheck "$TAG" --assets "$assets" --notes "$RUNNER_TEMP/notes.md")
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/release-tags"
+          if grep -Fxq -- "$TAG" "$RUNNER_TEMP/release-tags"; then echo 'Release already exists'; exit 1; fi
+          # GitHub rejects a pre-existing ref. Never move a tag or replace a release.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$sha"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" "$assets"/*
