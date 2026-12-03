@@ -9,6 +9,25 @@ function Get-TestLimitSeconds([string]$Program) {
     return 600
 }
 
+# Capture names even when a later test terminates its executable before libtest's summary.
+function Get-NamedTestOutcomes([string]$Path) {
+    $sets = @{}
+    foreach ($state in 'ok', 'FAILED', 'ignored') {
+        $sets[$state] = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    }
+    foreach ($line in [IO.File]::ReadLines($Path)) {
+        if ($line -cmatch '^test ([A-Za-z0-9_:]+) \.\.\. (?:(ok|FAILED)|(ignored)(?:, .*)?)$') {
+            $state = if ($Matches[3]) { 'ignored' } else { $Matches[2] }
+            $null = $sets[$state].Add($Matches[1])
+        }
+    }
+    return @{
+        passedTests = @($sets['ok'])
+        failedTests = @($sets['FAILED'])
+        ignoredTests = @($sets['ignored'])
+    }
+}
+
 function Invoke-TestCommand([string[]]$Command, [int]$LimitSeconds) {
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName = $Command[0]

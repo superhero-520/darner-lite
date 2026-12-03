@@ -67,8 +67,9 @@ function Invoke-Check {
     }
     if ($Stage -eq 'Workspace') {
         # Only publish Rust test identifiers and numeric summaries from libtest.
-        $item.failedTests = @(Select-String -LiteralPath $stdout -Pattern '^test ([A-Za-z0-9_:]+) \.\.\. FAILED$' |
-            ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+        . (Join-Path $PSScriptRoot 'windows-test-runner.ps1')
+        $named = Get-NamedTestOutcomes $stdout
+        foreach ($key in $named.Keys) { $item[$key] = $named[$key] }
         $item.executables = @(Get-ChildItem -LiteralPath $env:DARNER_CI_TEST_OUTCOMES -Filter '*.json' -File |
             ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json } | Sort-Object binary)
         if ($state -eq 'passed' -and !$item.executables.Count) { $item.status = 'missing-runner-evidence' }

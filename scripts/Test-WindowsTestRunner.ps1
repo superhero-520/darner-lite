@@ -19,11 +19,20 @@ $null = New-Item -ItemType Directory -Path $dir
 $env:DARNER_CI_TEST_OUTCOMES = $dir
 $pwsh = (Get-Process -Id $PID).Path
 try {
+    $sample = Join-Path $dir 'libtest.stdout'
+    @('test emit::b ... ok', 'test emit::A ... ok', 'test emit::b ... ok', 'test emit::A ... FAILED',
+      'test emit::no_device ... ignored, arbitrary reason', 'test emit::manual ... ignored',
+      'test invalid/path ... ok', 'test emit::partial ...', 'test emit::extra ... ok, non-libtest text') |
+        Set-Content -LiteralPath $sample
+    $names = Get-NamedTestOutcomes $sample
+    if (($names.passedTests -join ',') -cne 'emit::A,emit::b' -or ($names.failedTests -join ',') -cne 'emit::A' -or
+        ($names.ignoredTests -join ',') -cne 'emit::manual,emit::no_device') { throw 'Incorrect named libtest outcomes' }
+
     $timeout = Invoke-TestCommand @($pwsh, '-NoProfile', '-Command', 'Start-Sleep -Seconds 30') 1
     $failure = Invoke-TestCommand @($pwsh, '-NoProfile', '-Command', 'exit 7') 20
     $success = Invoke-TestCommand @($pwsh, '-NoProfile', '-Command', 'exit 0') 20
     if ($timeout -ne 124 -or $failure -ne 7 -or $success -ne 0) { throw 'Incorrect child exit code' }
-    $records = @(Get-ChildItem -LiteralPath $dir -File | ForEach-Object {
+    $records = @(Get-ChildItem -LiteralPath $dir -File -Filter '*.json' | ForEach-Object {
         Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json
     })
     if ($records.Count -ne 3 -or
