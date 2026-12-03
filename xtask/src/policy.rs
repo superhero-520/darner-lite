@@ -73,6 +73,12 @@ pub fn run(root: &Path, staged: bool) -> Result<()> {
     let files = list_files(root, staged)?;
     let mut violations = Vec::new();
     for path in &files {
+        // The build overlay is gitignored. A path that reaches this list is
+        // still forbidden even if its working-tree file has since disappeared.
+        if path == "crates/darner-formats/src/bcpack-tables.bin" {
+            violations.push(format!("{path}: local compiler input must remain untracked"));
+            continue;
+        }
         if EXCEPTIONS.iter().any(|(p, _)| p == path) {
             continue;
         }

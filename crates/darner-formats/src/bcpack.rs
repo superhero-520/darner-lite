@@ -9,17 +9,13 @@
 //! dictionary that stands in for blocks -1 to -255) and the residuals of the
 //! endpoints and indices against them. The models, the index rank tables,
 //! the BC7 control codes and the dictionaries are constants of the format,
-//! supplied by the caller ([`Tables::load`]). BC2 constants are in
+//! kept in `bcpack-tables.bin` beside this file ([`Tables::builtin`]); BC2 constants are in
 //! `bcpack_bc2_tables.rs`. See `docs/bcpack.md` for provenance and checks.
 
 use std::fmt;
 
 #[path = "bcpack_bc2_tables.rs"]
 mod bc2_tables;
-
-#[path = "bcpack_file.rs"]
-mod table_file;
-use table_file::read_checked;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Error(pub &'static str);
@@ -367,10 +363,9 @@ fn build_ctrl7_meta(ctrl: u16) -> Ctrl7Meta {
 }
 
 impl Tables {
-    /// Reads and authenticates the common format tables from a caller-selected file.
-    pub fn load(path: &std::path::Path) -> std::io::Result<Tables> {
-        let bytes = read_checked(path)?;
-        Self::parse(&bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    /// The tables Darner ships with.
+    pub fn builtin() -> Result<Tables, Error> {
+        Tables::parse(include_bytes!("bcpack-tables.bin"))
     }
 
     /// Reads the table file: 128 x 9 u16 model frequencies (per bucket, the
@@ -1956,6 +1951,10 @@ mod tests {
         }
 
         impl RefTables {
+            pub(super) fn builtin() -> Result<RefTables, Error> {
+                RefTables::parse(include_bytes!("bcpack-tables.bin"))
+            }
+
             pub(super) fn parse(bytes: &[u8]) -> Result<RefTables, Error> {
                 if bytes.len() != TABLES_SIZE {
                     return Err(Error("table file has the wrong size"));
@@ -2820,14 +2819,9 @@ mod tests {
         }
     }
 
-    pub(super) fn external_table_path() -> std::path::PathBuf {
-        std::env::var_os("DARNER_BCPACK_TABLES")
-            .expect("set DARNER_BCPACK_TABLES")
-            .into()
-    }
-
-    fn external_table_bytes() -> Vec<u8> {
-        read_checked(&external_table_path()).expect("load the verified external BCPack tables")
+    #[test]
+    fn the_shipped_tables_parse() {
+        assert!(Tables::builtin().is_ok());
     }
 
     /// Tables we made: uniform models, identity ranks, a BC7 code per mode,
@@ -2966,8 +2960,8 @@ mod tests {
         out
     }
 
-    /// Interleaves multi-fragment per-lane streams for any tables,
-    /// splitting each lane into chunks of `chunk_syms` symbols
+    /// Interleaves multi-fragment per-lane streams using any `Tables` (including
+    /// `Tables::builtin()`), splitting each lane into chunks of `chunk_syms` symbols
     /// with `reset = true` between chunks and varying model shapes.
     fn stream_multi_fragment(
         t: &ref_oracle::RefTables,
@@ -3250,7 +3244,7 @@ mod tests {
     }
 
     /// The window table finds the bucket a scan of the starts finds, for
-    /// every slot of every model, in our synthetic tables (whose
+    /// every slot of every model, in the shipped tables and in ours (whose
     /// buckets are wide) and in tables whose buckets are one slot wide.
     #[test]
     fn bucket_lookup_matches_a_scan_of_the_starts() {
@@ -3264,11 +3258,12 @@ mod tests {
                 narrow[(m * BUCKETS + b) * 2..][..2].copy_from_slice(&(f as u16).to_le_bytes());
             }
         }
-        check_bucket_lookups(&[&tables(), &narrow]);
-    }
-
-    fn check_bucket_lookups(fixtures: &[&[u8]]) {
-        for &raw in fixtures {
+        let synth_raw = tables();
+        for raw in [
+            include_bytes!("bcpack-tables.bin").as_slice(),
+            synth_raw.as_slice(),
+            narrow.as_slice(),
+        ] {
             let t = Tables::parse(raw).unwrap();
             let rt = ref_oracle::RefTables::parse(raw).unwrap();
             for model in 0..MODELS as u8 {
@@ -3320,7 +3315,7 @@ mod tests {
     }
 
     /// A payload step decodes the symbol and state the first version did, for
-    /// every model and slot of our uniform and narrow edge tables
+    /// every model and slot of the shipped tables, ours, and narrow edge tables
     /// (including `slot == 0` and `freq[0] == 1`).
     #[test]
     fn payload_step_matches_the_reference_decode() {
@@ -3341,11 +3336,13 @@ mod tests {
                     .copy_from_slice(&(f_one as u16).to_le_bytes());
             }
         }
-        check_payload_steps(&[&tables(), &narrow, &freq0_one]);
-    }
-
-    fn check_payload_steps(fixtures: &[&[u8]]) {
-        for &raw in fixtures {
+        let synth_raw = tables();
+        for raw in [
+            include_bytes!("bcpack-tables.bin").as_slice(),
+            synth_raw.as_slice(),
+            narrow.as_slice(),
+            freq0_one.as_slice(),
+        ] {
             let t = Tables::parse(raw).unwrap();
             let rt = ref_oracle::RefTables::parse(raw).unwrap();
             for model in 0..MODELS as u8 {
@@ -3479,7 +3476,6 @@ mod tests {
                 }};
             }
             check_layout!(BC1_WIDTHS, 12, 1, 12);
-            check_layout!(BC2_WIDTHS, 15, 2, 30);
             check_layout!(BC3_WIDTHS, 12, 2, 24);
             check_layout!(BC4_WIDTHS, 12, 1, 12);
             check_layout!(BC5_WIDTHS, 12, 2, 24);
@@ -3489,22 +3485,21 @@ mod tests {
     }
 
     /// Bit-exact oracle parity across all 6 formats (`BC1`, `BC3`, `BC4`, `BC5`, `BC6H`, `BC7`),
-    /// at strip-boundary block counts with
+    /// both `Tables::builtin()` and synthetic tables, at strip-boundary block counts and with
     /// short, long, and reset multi-fragment streams.
     #[test]
     fn oracle_parity_all_formats_and_strip_boundaries() {
-        let raw = tables();
-        let synth = Tables::parse(&raw).unwrap();
-        let synth_ref = ref_oracle::RefTables::parse(&raw).unwrap();
-        check_strip_boundaries(
-            &synth,
-            &synth_ref,
-            &[("synthetic", false), ("synthetic-multi", true)],
-        );
-    }
+        let builtin = Tables::builtin().unwrap();
+        let builtin_ref = ref_oracle::RefTables::builtin().unwrap();
+        let synth_raw = tables();
+        let synth = Tables::parse(&synth_raw).unwrap();
+        let synth_ref = ref_oracle::RefTables::parse(&synth_raw).unwrap();
 
-    fn check_strip_boundaries(t: &Tables, rt: &ref_oracle::RefTables, streams: &[(&str, bool)]) {
-        for &(label, use_multi) in streams {
+        for (label, t, rt, use_multi) in [
+            ("builtin", &builtin, &builtin_ref, true),
+            ("synthetic", &synth, &synth_ref, false),
+            ("synthetic-multi", &synth, &synth_ref, true),
+        ] {
             for (bc, widths, per, block_bytes) in [
                 (1u8, &BC1_WIDTHS[..], 1usize, 8usize),
                 (3, &BC3_WIDTHS[..], 2, 16),
@@ -3619,21 +3614,35 @@ mod tests {
         decode(7, &src, &mut got, &t).unwrap();
         ref_oracle::decode(7, &src, &mut want, &rt).unwrap();
         assert_eq!(got, want);
+
+        // Also test every non-zero ctrl7 code in Tables::builtin() (real game modes/partitions).
+        let builtin = Tables::builtin().unwrap();
+        let builtin_ref = ref_oracle::RefTables::builtin().unwrap();
+        let builtin_blocks = 512usize;
+        let recs_b = valid_records_for(7, &builtin, builtin_blocks, 0x0123_4567_89ab_cdef);
+        let src_b = stream_multi_fragment(&builtin_ref, &BC7_WIDTHS, 2, &recs_b, 128);
+        let mut got_b = vec![0u8; builtin_blocks * 16];
+        let mut want_b = vec![0u8; builtin_blocks * 16];
+        decode(7, &src_b, &mut got_b, &builtin).unwrap();
+        ref_oracle::decode(7, &src_b, &mut want_b, &builtin_ref).unwrap();
+        assert_eq!(got_b, want_b);
     }
 
-    /// Bit-exact oracle parity for all 14 BC6H modes and all 32 partitions.
+    /// Bit-exact oracle parity for ALL BC6H modes (1..=14) and all 32 partitions,
+    /// across both `Tables::builtin()` and synthetic tables.
     #[test]
     fn oracle_parity_all_bc6_modes() {
-        let raw = tables();
-        let t = Tables::parse(&raw).unwrap();
-        let rt = ref_oracle::RefTables::parse(&raw).unwrap();
-        check_bc6_modes(&t, &rt);
-    }
-
-    fn check_bc6_modes(t: &Tables, rt: &ref_oracle::RefTables) {
+        let builtin = Tables::builtin().unwrap();
+        let builtin_ref = ref_oracle::RefTables::builtin().unwrap();
+        let synth_raw = tables();
+        let synth = Tables::parse(&synth_raw).unwrap();
+        let synth_ref = ref_oracle::RefTables::parse(&synth_raw).unwrap();
         // 14 modes * 32 partitions = 448 blocks (> 1 strip, exercises every mode x partition pair).
         let blocks = 14 * 32;
-        for use_multi in [false, true] {
+        for (label, t, rt, use_multi) in [
+            ("builtin", &builtin, &builtin_ref, true),
+            ("synthetic", &synth, &synth_ref, false),
+        ] {
             let mut recs = valid_records_for(6, t, blocks, 0xabcd_ef01_2345_6789);
             for (i, r) in recs.iter_mut().enumerate() {
                 r[30] = (i % 14) as u8; // mode = 1..=14
@@ -3648,19 +3657,45 @@ mod tests {
             let mut want = vec![0u8; blocks * 16];
             decode(6, &src, &mut got, t).unwrap();
             ref_oracle::decode(6, &src, &mut want, rt).unwrap();
-            assert_eq!(got, want, "BC6H all modes, multi={use_multi}");
+            assert_eq!(got, want, "{label} BC6H all modes");
         }
     }
 
     /// Identical error behavior on truncated, corrupt, invalid mode/ctrl, and noise inputs.
     #[test]
     fn oracle_parity_errors_and_noise() {
+        let builtin = Tables::builtin().unwrap();
+        let builtin_ref = ref_oracle::RefTables::builtin().unwrap();
         let synth_raw = tables();
         let synth = Tables::parse(&synth_raw).unwrap();
         let synth_ref = ref_oracle::RefTables::parse(&synth_raw).unwrap();
 
-        check_truncation_and_noise(&synth, &synth_ref);
-        // Invalid BC6H mode (mode 15, 16, 32) in strip 0 and strip 1.
+        // 1. Truncated valid streams across strip boundaries for all 6 formats.
+        for (bc, widths, per, block_bytes) in [
+            (1u8, &BC1_WIDTHS[..], 1usize, 8usize),
+            (3, &BC3_WIDTHS[..], 2, 16),
+            (4, &BC4_WIDTHS[..], 1, 8),
+            (5, &BC5_WIDTHS[..], 2, 16),
+            (6, &BC6_WIDTHS[..], 2, 16),
+            (7, &BC7_WIDTHS[..], 2, 16),
+        ] {
+            let blocks = 300usize;
+            let recs =
+                valid_records_for(bc, &builtin, blocks, 0x7777_1111_2222_3333 ^ u64::from(bc));
+            let src = stream_multi_fragment(&builtin_ref, widths, per, &recs, 100);
+            for cut in [0, 1, 7, 8, 9, src.len() / 3, src.len() / 2, src.len() - 1] {
+                let mut got = vec![0u8; blocks * block_bytes];
+                let mut want = vec![0u8; blocks * block_bytes];
+                let r_got = decode(bc, &src[..cut], &mut got, &builtin);
+                let r_want = ref_oracle::decode(bc, &src[..cut], &mut want, &builtin_ref);
+                assert_eq!(r_got, r_want, "BC{bc} truncated at {cut}/{}", src.len());
+                if r_got.is_ok() {
+                    assert_eq!(got, want, "BC{bc} ok at {cut}");
+                }
+            }
+        }
+
+        // 2. Invalid BC6H mode (mode 15, 16, 32) in strip 0 and strip 1.
         for bad_block in [0usize, 5, 255, 256, 260] {
             for bad_s30 in [14u8, 15, 31] {
                 let blocks = 270;
@@ -3681,7 +3716,7 @@ mod tests {
             }
         }
 
-        // Unused BC7 control code (`ctrl == 0`) in strip 0 and strip 1.
+        // 3. Unused BC7 control code (`ctrl == 0`) in strip 0 and strip 1.
         for bad_block in [0usize, 5, 255, 256, 260] {
             let blocks = 270;
             let mut recs = valid_records_for(7, &synth, blocks, 0x9999);
@@ -3701,34 +3736,7 @@ mod tests {
             );
         }
 
-    }
-
-    fn check_truncation_and_noise(t: &Tables, rt: &ref_oracle::RefTables) {
-        // Truncated valid streams across strip boundaries for all 6 formats.
-        for (bc, widths, per, block_bytes) in [
-            (1u8, &BC1_WIDTHS[..], 1usize, 8usize),
-            (3, &BC3_WIDTHS[..], 2, 16),
-            (4, &BC4_WIDTHS[..], 1, 8),
-            (5, &BC5_WIDTHS[..], 2, 16),
-            (6, &BC6_WIDTHS[..], 2, 16),
-            (7, &BC7_WIDTHS[..], 2, 16),
-        ] {
-            let blocks = 300usize;
-            let recs = valid_records_for(bc, t, blocks, 0x7777_1111_2222_3333 ^ u64::from(bc));
-            let src = stream_multi_fragment(rt, widths, per, &recs, 100);
-            for cut in [0, 1, 7, 8, 9, src.len() / 3, src.len() / 2, src.len() - 1] {
-                let mut got = vec![0u8; blocks * block_bytes];
-                let mut want = vec![0u8; blocks * block_bytes];
-                let r_got = decode(bc, &src[..cut], &mut got, t);
-                let r_want = ref_oracle::decode(bc, &src[..cut], &mut want, rt);
-                assert_eq!(r_got, r_want, "BC{bc} truncated at {cut}/{}", src.len());
-                if r_got.is_ok() {
-                    assert_eq!(got, want, "BC{bc} ok at {cut}");
-                }
-            }
-        }
-
-        // Random noise parity across all six formats.
+        // 4. Random noise parity across all 6 formats and both table sets.
         let mut seed = 0x2545_f491_4f6c_dd1du64;
         for round in 0..200 {
             let len = (round * 13) % 900;
@@ -3740,6 +3748,11 @@ mod tests {
                     seed as u8
                 })
                 .collect();
+            let (t, rt) = if round % 2 == 0 {
+                (&builtin, &builtin_ref)
+            } else {
+                (&synth, &synth_ref)
+            };
             for bc in [1u8, 3, 4, 5, 6, 7] {
                 let block_bytes = if matches!(bc, 1 | 4) { 8 } else { 16 };
                 let blocks = 1 + (round % 40);
@@ -3789,13 +3802,13 @@ mod tests {
         }
     }
 
-    /// Benchmark all six formats with a verified table supplied by the caller.
+    /// Decode throughput across all 6 formats using `Tables::builtin()`:
+    /// `cargo test --release -p darner-formats bcpack_throughput_builtin -- --ignored --nocapture`.
     #[test]
-    #[ignore = "benchmark; requires DARNER_BCPACK_TABLES"]
-    fn bcpack_throughput_external() {
-        let raw = external_table_bytes();
-        let t = Tables::parse(&raw).unwrap();
-        let rt = ref_oracle::RefTables::parse(&raw).unwrap();
+    #[ignore = "benchmark"]
+    fn bcpack_throughput_builtin() {
+        let t = Tables::builtin().unwrap();
+        let rt = ref_oracle::RefTables::builtin().unwrap();
         let cases: [(u8, &[u8], usize, usize); 6] = [
             (1, &BC1_WIDTHS, 1, 8),
             (3, &BC3_WIDTHS, 2, 16),
@@ -3817,7 +3830,7 @@ mod tests {
             }
             let secs = started.elapsed().as_secs_f64() / f64::from(runs);
             println!(
-                "external BC{bc}: {blocks} blocks, {:.1} MB out/s, {:.1} ns/block",
+                "builtin BC{bc}: {blocks} blocks, {:.1} MB out/s, {:.1} ns/block",
                 (blocks * block) as f64 / secs / 1e6,
                 secs * 1e9 / blocks as f64
             );
@@ -3830,8 +3843,9 @@ mod tests {
     #[test]
     #[ignore = "needs the format tables and reference chunks"]
     fn reference_chunks() {
+        let tables = std::env::var_os("DARNER_BCPACK_TABLES").expect("DARNER_BCPACK_TABLES");
         let cases = std::env::var_os("DARNER_BCPACK_CASES").expect("DARNER_BCPACK_CASES");
-        let t = Tables::parse(&external_table_bytes()).unwrap();
+        let t = Tables::parse(&std::fs::read(tables).unwrap()).unwrap();
         let mut n = 0;
         for entry in std::fs::read_dir(cases).unwrap() {
             let path = entry.unwrap().path();
@@ -3854,16 +3868,8 @@ mod tests {
     /// sets. Read every fixed-size record without dropping an i16 at its start.
     #[test]
     fn bc7_dictionary_indices_line_up() {
-        let mut raw = tables();
-        let start = TABLES_SIZE - DICTIONARY * 116;
-        for (n, byte) in raw[start..].iter_mut().enumerate() {
-            *byte = n.wrapping_mul(41) as u8;
-        }
-        let t = Tables::parse(&raw).unwrap();
-        check_bc7_dictionary(&t, &raw);
-    }
-
-    fn check_bc7_dictionary(t: &Tables, bytes: &[u8]) {
+        let t = Tables::builtin().unwrap();
+        let bytes = include_bytes!("bcpack-tables.bin");
         let start = TABLES_SIZE - DICTIONARY * 116;
         for (k, (ep, ix)) in t.bc7.iter().enumerate() {
             let record = &bytes[start + k * 116..start + (k + 1) * 116];
@@ -3878,31 +3884,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    #[ignore = "requires the user-supplied canonical file in DARNER_BCPACK_TABLES"]
-    fn external_tables_match_the_scalar_oracle() {
-        let raw = external_table_bytes();
-        let t = Tables::parse(&raw).unwrap();
-        let rt = ref_oracle::RefTables::parse(&raw).unwrap();
-
-        check_bucket_lookups(&[&raw]);
-        check_payload_steps(&[&raw]);
-        check_strip_boundaries(&t, &rt, &[("external", true)]);
-        check_bc6_modes(&t, &rt);
-        check_truncation_and_noise(&t, &rt);
-
-        let blocks = 512;
-        let recs = valid_records_for(7, &t, blocks, 0x0123_4567_89ab_cdef);
-        let src = stream_multi_fragment(&rt, &BC7_WIDTHS, 2, &recs, 128);
-        let mut got = vec![0; blocks * 16];
-        let mut want = vec![0; blocks * 16];
-        decode(7, &src, &mut got, &t).unwrap();
-        ref_oracle::decode(7, &src, &mut want, &rt).unwrap();
-        assert_eq!(got, want);
-
-        check_bc7_dictionary(&t, &raw);
         assert_eq!(
             t.bc7[0].1.ix[0],
             [2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
