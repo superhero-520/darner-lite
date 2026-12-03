@@ -68,6 +68,8 @@ class Promotion(unittest.TestCase):
         def get(args, **kw):
             if args[0] == "gh":
                 self.assertEqual(args[:2], ["gh", "api"])
+                if args[2].endswith("/releases?per_page=100"):
+                    return ""
                 return json.dumps(metadata[args[2]]).encode()
             return real_output(args, **kw)
 
@@ -85,8 +87,8 @@ class Promotion(unittest.TestCase):
 
         with patch.object(subprocess, "check_output", get), patch.object(subprocess, "run", fetch):
             V["verify"](self.root, REPO, TAG, entry, self.out)
-            metadata[f"repos/{REPO}/git/matching-refs/tags/{TAG}"] = [{"ref": "refs/tags/" + TAG}]
-            with self.assertRaisesRegex(ValueError, "tag already exists"):
+            metadata[f"repos/{REPO}/git/matching-refs/tags/{TAG}"] = [{"ref": "refs/tags/" + TAG, "object": {"type": "commit", "sha": "0" * 40}}]
+            with self.assertRaisesRegex(ValueError, "does not point directly"):
                 V["verify"](self.root, REPO, TAG, entry, self.out)
         self.assertEqual(self.git("tag"), b"")
         V["check_assets"](entry, self.out)
@@ -106,11 +108,62 @@ class Promotion(unittest.TestCase):
         env["VERIFIED_APPROVAL"] = selected["approval"]
         cmd = [sys.executable, SCRIPT, "recheck", TAG, "--assets", self.out, "--notes", self.root / "notes.md"]
         self.assertEqual(subprocess.check_output(cmd, cwd=self.root, env=env, text=True).strip(), self.entry["source"])
+        sums = self.root / "SHA256SUMS.txt"
+        expected = {f"{digest}  {name}" for name, digest in self.entry["files"].items()}
+        self.assertEqual(set(sums.read_text().splitlines()), expected)
+        self.assertEqual(len(sums.read_text().splitlines()), 4)
         self.entry["ci_run"] += 1
         for changed in ({TAG: self.entry}, {}):
             policy.write_text(json.dumps(changed))
             self.assertNotEqual(subprocess.run(cmd, cwd=self.root, env=env, capture_output=True).returncode, 0)
         self.assertEqual(self.git("tag"), b"")
+
+    def test_retry_after_tag_creation_and_refuse_existing_releases(self):
+        repo_refs = []
+        release_rows = ""
+        attempts = []
+        sha = self.entry["source"]
+        sums = self.root / "SHA256SUMS.txt"
+        notes = self.root / "notes.md"
+
+        def get(args, **kw):
+            if "/releases?" in args[2]:
+                return release_rows
+            self.assertEqual(args, ["gh", "api", f"repos/{REPO}/git/matching-refs/tags/{TAG}"])
+            return json.dumps(repo_refs).encode()
+
+        def write(args, **kw):
+            if args[:2] == ["gh", "api"]:
+                self.assertEqual(args[2:], ["--method", "POST", f"repos/{REPO}/git/refs", "-f",
+                                           "ref=refs/tags/" + TAG, "-f", "sha=" + sha])
+                self.assertFalse(repo_refs, "An existing tag must never be modified")
+                repo_refs.append({"ref": "refs/tags/" + TAG, "object": {"type": "commit", "sha": sha}})
+                return
+            self.assertEqual(args[:4], ["gh", "release", "create", TAG])
+            self.assertEqual(args[-5:], [*[self.out / name for name in sorted(self.entry["files"])], sums])
+            attempts.append("release")
+            if len(attempts) == 1:
+                raise subprocess.CalledProcessError(1, args, stderr="simulated interruption before Release creation")
+
+        def send():
+            V["publish"](REPO, TAG, self.entry, self.out, notes, sums)
+
+        with patch.object(subprocess, "check_output", get), patch.object(subprocess, "run", write):
+            with self.assertRaises(subprocess.CalledProcessError):
+                send()
+            self.assertEqual(repo_refs[0]["object"]["sha"], sha)
+            send()
+            self.assertEqual(len(attempts), 2)
+            for state, expected in [("true", "Draft Release"), ("false", "was published")]:
+                release_rows = f"{TAG}\t{state}\n"
+                with self.assertRaisesRegex(ValueError, expected):
+                    send()
+            release_rows = ""
+            for obj in ({"type": "commit", "sha": "0"*40}, {"type": "tag", "sha": sha}):
+                repo_refs[0]["object"] = obj
+                with self.assertRaisesRegex(ValueError, "does not point directly"):
+                    send()
+            self.assertEqual(len(attempts), 2)
 
     def test_wrong_windows_provenance_and_staged_hash(self):
         check = lambda: V["check_ci"](REPO, self.entry, self.run, self.artifact, self.source, self.release)

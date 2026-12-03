@@ -1,4 +1,4 @@
-"""Prepare a reviewed release in an empty output directory without changing remote state."""
+"""Verify reviewed release assets, or publish them when explicitly requested."""
 
 import argparse
 import hashlib
@@ -159,10 +159,39 @@ def prepare(repo, entry, bundle, out):
         check_sources(out / name)
 
 
+def tag_ready(repo, tag, sha):
+    releases = subprocess.check_output(
+        ["gh", "api", f"repos/{repo}/releases?per_page=100", "--paginate", "--jq",
+         ".[] | [.tag_name, .draft] | @tsv"], encoding="utf-8")
+    for line in releases.splitlines():
+        name, draft = line.split("\t")
+        if name == tag:
+            if draft == "true":
+                raise ValueError(f"Draft Release for {tag} exists. Inspect its origin and assets before recovery.")
+            raise ValueError(f"Release for {tag} was published. Use a new approved tag for a different release.")
+    refs = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/git/matching-refs/tags/{tag}"]))
+    for ref in refs:
+        if ref["ref"] == "refs/tags/" + tag:
+            require(ref["object"]["type"] == "commit" and ref["object"]["sha"] == sha,
+                    f"Existing {tag} does not point directly to the approved commit. Inspect the ref or approve a new tag.")
+            return True
+    return False
+
+
+def publish(repo, tag, entry, assets, notes, sums):
+    sha = entry["source"]
+    if not tag_ready(repo, tag, sha):
+        subprocess.run(["gh", "api", "--method", "POST", f"repos/{repo}/git/refs",
+                        "-f", "ref=refs/tags/" + tag, "-f", "sha=" + sha], check=True)
+    # Recheck just before creation, including any draft left by an interrupted upload.
+    require(tag_ready(repo, tag, sha), "Tag disappeared before publication. Inspect the repository and retry.")
+    subprocess.run(["gh", "release", "create", tag, "--repo", repo, "--verify-tag", "--title", tag,
+                    "--notes-file", notes, *[assets / name for name in sorted(entry["files"])], sums], check=True)
+
+
 def verify(root, repo, tag, entry, out):
     check_tree(root, entry["source"])
-    refs = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/git/matching-refs/tags/{tag}"]))
-    require(all(ref["ref"] != "refs/tags/" + tag for ref in refs), "The tag already exists")
+    tag_ready(repo, tag, entry["source"])
     api = f"repos/{repo}/actions/"
 
     def metadata(path):
@@ -191,7 +220,7 @@ def verify(root, repo, tag, entry, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("select", "verify", "recheck"))
+    parser.add_argument("mode", choices=("select", "verify", "recheck", "publish"))
     parser.add_argument("tag")
     parser.add_argument("--source", type=Path, default=Path("."))
     parser.add_argument("--assets", type=Path)
@@ -217,4 +246,10 @@ if __name__ == "__main__":
             *[f"- `{value}`  {name}" for name, value in sorted(entry["files"].items())],
         ]
         args.notes.write_text("\n".join(notes) + "\n", encoding="utf-8")
-        print(entry["source"])
+        sums = args.notes.parent / "SHA256SUMS.txt"
+        sums.write_text("".join(f"{value}  {name}\n" for name, value in sorted(entry["files"].items())),
+                        encoding="ascii", newline="\n")
+        if args.mode == "publish":
+            publish(os.environ["GITHUB_REPOSITORY"], args.tag, entry, args.assets, args.notes, sums)
+        else:
+            print(entry["source"])

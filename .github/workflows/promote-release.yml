@@ -71,6 +71,9 @@ jobs:
   publish:
     if: inputs.publish && github.ref == 'refs/heads/main'
     needs: verify
+    concurrency:
+      group: release-publish-${{ inputs.tag }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -96,12 +99,4 @@ jobs:
           merge-multiple: true
       - name: Verify the current approval and create a new tag and release
         shell: bash
-        run: |
-          set -euo pipefail
-          assets="$RUNNER_TEMP/release-assets"
-          sha=$(python scripts/verify-promotion.py recheck "$TAG" --assets "$assets" --notes "$RUNNER_TEMP/notes.md")
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/release-tags"
-          if grep -Fxq -- "$TAG" "$RUNNER_TEMP/release-tags"; then echo 'Release already exists'; exit 1; fi
-          # GitHub rejects a pre-existing ref. Never move a tag or replace a release.
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$sha"
-          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" "$assets"/*
+        run: python scripts/verify-promotion.py publish "$TAG" --assets "$RUNNER_TEMP/release-assets" --notes "$RUNNER_TEMP/notes.md"
