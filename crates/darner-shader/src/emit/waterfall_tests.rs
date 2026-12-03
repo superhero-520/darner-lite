@@ -969,7 +969,8 @@ fn sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders() {
         half: false,
     };
 
-    let lower_ps = |words: &[u32], db_shader_control: u32, outputs: Vec<SigElement>, marks: bool, pixel_mask: bool, with_uav: bool| {
+    let mut validator = validator::Validator::load(validator::Validator::default_path().as_deref()).ok();
+    let mut lower_ps = |words: &[u32], db_shader_control: u32, outputs: Vec<SigElement>, marks: bool, pixel_mask: bool, with_uav: bool| {
         let mut used = vec![UsedResource {
             kind: ResourceType::Srv,
             root: RootType::Table,
@@ -1052,7 +1053,7 @@ fn sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders() {
         };
         super::lower::SAMPLED_MARKS_HERE.set(None);
         super::EARLY_DEPTH_FOR_TESTS.with(|c| c.set(None));
-        if let Ok(mut v) = validator::Validator::load(validator::Validator::default_path().as_deref()) {
+        if let Some(v) = &mut validator {
             v.validate(&mut lowered.dxil.clone()).expect("DXIL validation failed");
         }
         let c = census::take(&lowered.dxil).expect("census");
@@ -1141,12 +1142,16 @@ fn sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders() {
     // compile into real D3D12 graphics pipelines on hardware GPU and WARP.
     let _one = super::valu_tests::ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     for (label, warp) in [("hardware", false), ("warp", true)] {
-        let Ok(host) = Host::new(warp) else { continue };
+        let Ok(host) = Host::new(warp) else {
+            eprintln!("Early-Z {label} PSOs: device unavailable");
+            continue;
+        };
         for (name, ps) in [("opaque", &opaque_ps), ("looped", &looped_ps)] {
             let vs = super::host::stub_vs(ps).expect("stub_vs");
             host.pipeline(&vs, ps)
                 .unwrap_or_else(|e| panic!("{label} {name} graphics PSO failed: {e}"));
         }
+        eprintln!("Early-Z {label} PSOs: created");
     }
 
     // 3. PS with DB_SHADER_CONTROL kill/coverage/no-op/conservative-Z/ROV bits: must NOT force Early-Z.
@@ -1200,4 +1205,9 @@ fn sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders() {
     ro_uav.extend_from_slice(&exp_mrt0_done);
     ro_uav.push(0xBF81_0000);
     assert!(!lower_ps(&ro_uav, EARLY_Z, vec![target], true, false, true).1);
+    if validator.is_some() {
+        eprintln!("Early-Z DXIL: validated");
+    } else {
+        eprintln!("Early-Z DXIL: validator unavailable");
+    }
 }

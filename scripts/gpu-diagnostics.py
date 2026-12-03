@@ -25,6 +25,25 @@ def classify(name, output, exit_code, timed_out):
     elif exit_code == 0:
         complete = re.search(r"^test result: ok\. 1 passed; 0 failed;", output, re.M)
         result["status"] = "passed" if matched and complete else "missing-test"
+    if name == WAVE and ("no SM 6.6 hardware device; not run" in output
+                         or "device does not support WaveSize(32)" in output and "not run" in output):
+        result["coverage"] = "hardware_dispatch_not_run"
+    if name == EARLY:
+        stages = {}
+        for backend in ("hardware", "warp"):
+            for marker, status in (("device unavailable", "unsupported"), ("created", "passed")):
+                if f"Early-Z {backend} PSOs: {marker}" in output:
+                    stages[backend] = status
+        if "Early-Z DXIL: validated" in output:
+            stages["validator"] = "passed"
+        elif "Early-Z DXIL: validator unavailable" in output:
+            stages["validator"] = "not_run"
+        elif "DXIL validation failed" in output:
+            stages["validator"] = "failed"
+            if "Not all elements of output SV_Depth were written." in output:
+                result["validatorRule"] = "unwritten_sv_depth"
+        if stages:
+            result["earlyZChecks"] = stages
     if name == WARP and "WARP without DXR 1.1 here: pipeline not made" in output:
         result["coverage"] = "dxr_1_1_pipeline_skipped"
     if result["status"] == "passed":

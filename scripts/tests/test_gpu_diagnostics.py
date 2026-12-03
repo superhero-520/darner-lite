@@ -45,6 +45,22 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(diag.classify(diag.GPU, success, 0, False)["status"], "missing-test")
         self.assertEqual(diag.classify(diag.WARP, success, None, True)["status"], "timeout")
 
+    def test_coverage_is_independent_of_process_exit(self):
+        for case, detail, key, value in [
+            (diag.WAVE, "no SM 6.6 hardware device; not run", "coverage", "hardware_dispatch_not_run"),
+            (diag.EARLY, "Early-Z warp PSOs: device unavailable\nEarly-Z hardware PSOs: created\nEarly-Z DXIL: validated",
+             "earlyZChecks", {"warp": "unsupported", "hardware": "passed", "validator": "passed"}),
+            (diag.EARLY, "Early-Z DXIL: validator unavailable", "earlyZChecks", {"validator": "not_run"}),
+        ]:
+            output = f"test {case} ... {detail}\nok\ntest result: ok. 1 passed; 0 failed;"
+            result = diag.classify(case, output, 0, False)
+            self.assertEqual(result["status"], "passed")
+            self.assertEqual(result[key], value)
+        failure = self.failure(diag.EARLY, "DXIL validation failed: Not all elements of output SV_Depth were written.")
+        self.assertEqual(failure["status"], "failed")
+        self.assertEqual(failure["earlyZChecks"], {"validator": "failed"})
+        self.assertEqual(failure["validatorRule"], "unwritten_sv_depth")
+
     def test_failed_case_does_not_hide_the_other_processes(self):
         names = []
         def run(args, *, stdout, stderr, timeout):
