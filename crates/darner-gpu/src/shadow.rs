@@ -13104,6 +13104,8 @@ const EXACT_MOST: u64 = 64 << 20;
 const EXACT_MANY: usize = 256;
 /// Frames an unreferenced exact view stays cached before moving to quarantine.
 const EXACT_IDLE_FRAMES: u64 = 2;
+/// Limit retirements from the lookup table in one pressure sweep. Each view is at most 64 MiB.
+const EXACT_PRESSURE_BATCH: usize = 4;
 /// Additional frames an evicted exact buffer stays in quarantine before reuse
 /// (on top of waiting for all GPU submissions started or queued at eviction).
 const EXACT_QUARANTINE_FRAMES: u64 = 2;
@@ -13276,6 +13278,22 @@ struct ExactPolicy {
     count_global: bool,
 }
 
+type ExactMap<T> = BTreeMap<(u64, u64), (Arc<T>, AtomicU64)>;
+
+/// The caller holds the map's write lock across the reference checks and removal.
+fn take_idle_exact<T>(
+    map: &mut ExactMap<T>,
+    now_frame: u64,
+    limit: usize,
+    unviewed: impl Fn(&T) -> bool,
+) -> Vec<Arc<T>> {
+    let keys: Vec<_> = map.iter().filter_map(|(&key, (view, last_frame))| {
+        let idle = now_frame >= last_frame.load(Ordering::Relaxed).saturating_add(EXACT_IDLE_FRAMES);
+        (idle && Arc::strong_count(view) == 1 && unviewed(view)).then_some(key)
+    }).take(limit).collect();
+    keys.into_iter().filter_map(|key| map.remove(&key).map(|(view, _)| view)).collect()
+}
+
 /// Lock-stratified cache and quarantined buffer pool for [`exact`]:
 /// - Read hits take only `map.read()` (no serialization across list threads).
 /// - `map` and `pool` are never held simultaneously (deadlock-free).
@@ -13284,7 +13302,7 @@ struct ExactPolicy {
 /// - GPU retirement watermarks are sampled after evicting entries from `map`,
 ///   so submissions started before eviction cannot race past quarantine.
 struct ExactStore {
-    map: RwLock<BTreeMap<(u64, u64), (Arc<Shadow>, AtomicU64)>>,
+    map: RwLock<ExactMap<Shadow>>,
     pool: Mutex<ExactPool<RecycledBuffer>>,
     count: std::sync::atomic::AtomicUsize,
     tick: AtomicU64,
@@ -13335,23 +13353,7 @@ impl ExactStore {
                 self.count.store(map.len(), Ordering::Relaxed);
                 return;
             }
-            let keys: Vec<(u64, u64)> = map
-                .iter()
-                .filter_map(|(&key, (shadow, last_frame))| {
-                    let idle = now_frame
-                        >= last_frame.load(Ordering::Relaxed).saturating_add(EXACT_IDLE_FRAMES);
-                    (idle
-                        && Arc::strong_count(shadow) == 1
-                        && crate::host::references(&shadow.buffer) == 1)
-                        .then_some(key)
-                })
-                .collect();
-            let mut removed = Vec::with_capacity(keys.len());
-            for key in keys {
-                if let Some((shadow, _)) = map.remove(&key) {
-                    removed.push(shadow);
-                }
-            }
+            let removed = take_idle_exact(&mut map, now_frame, usize::MAX, |s| crate::host::references(&s.buffer) == 1);
             let remaining = map.len();
             self.count.store(remaining, Ordering::Relaxed);
             let step = (remaining as u64 / 2).max(policy.many as u64);
@@ -13508,8 +13510,8 @@ impl ExactStore {
         Some(out)
     }
 
-    /// Graduates retired entries and, under host memory pressure, drops ready
-    /// pooled buffers outside the lock to return RAM to the OS.
+    /// Graduates retired entries. Pressure also retires idle views from the lookup table,
+    /// even when there are fewer than EXACT_MANY or no more misses to trigger pruning.
     fn trim(&self, now_frame: u64, finished_sub: u64, pressured: bool) {
         let drained = {
             let mut pool = self.pool.lock().unwrap_or_else(|e| e.into_inner());
@@ -13521,6 +13523,18 @@ impl ExactStore {
             }
         };
         drop(drained);
+        if pressured && self.count.load(Ordering::Relaxed) != 0 {
+            let idle = {
+                let mut map = self.map.write().unwrap_or_else(|e| e.into_inner());
+                let idle = take_idle_exact(&mut map, now_frame, EXACT_PRESSURE_BATCH, |s| crate::host::references(&s.buffer) == 1);
+                self.count.store(map.len(), Ordering::Relaxed);
+                idle
+            };
+            if !idle.is_empty() {
+                // As for a full pool: sample queued and running submissions after removal.
+                crate::host::retire(idle);
+            }
+        }
     }
 
     fn snapshot(&self) -> (usize, usize, u64) {
@@ -14331,8 +14345,8 @@ mod exact_tests {
     use windows::core::Interface;
 
     use super::{
-        EXACT_IDLE_FRAMES, EXACT_MIN_ALLOC, EXACT_MOST, EXACT_QUARANTINE_FRAMES, ExactPolicy,
-        ExactPool, ExactStore, exact_bucket, exact_pool_limit_from,
+        EXACT_IDLE_FRAMES, EXACT_MIN_ALLOC, EXACT_MOST, EXACT_PRESSURE_BATCH, EXACT_QUARANTINE_FRAMES,
+        ExactMap, ExactPolicy, ExactPool, ExactStore, exact_bucket, exact_pool_limit_from, take_idle_exact,
     };
 
     #[test]
@@ -14394,6 +14408,50 @@ mod exact_tests {
         assert_eq!(drained, vec![10]);
         assert_eq!(pool.quarantined_count(), 1);
         assert_eq!(pool.bytes, b);
+    }
+
+    #[test]
+    fn bounded_exact_eviction_preserves_held_and_recent_views() {
+        let mut map = ExactMap::new();
+        for address in 0..10 {
+            // Slot 1 still has a descriptor reference, slot 2 was looked up this frame.
+            map.insert((address, 4), (Arc::new(address), (if address == 2 { 12 } else { 10 }).into()));
+        }
+        let list = map[&(0, 4)].0.clone();
+        let unviewed = |address: &u64| *address != 1;
+        assert!(take_idle_exact(&mut map, 11, EXACT_PRESSURE_BATCH, unviewed).is_empty());
+        let gone = take_idle_exact(&mut map, 12, EXACT_PRESSURE_BATCH, unviewed);
+        assert_eq!(gone.iter().map(|v| **v).collect::<Vec<_>>(), [3, 4, 5, 6]);
+        assert_eq!(take_idle_exact(&mut map, 12, EXACT_PRESSURE_BATCH, unviewed).len(), 3);
+        assert_eq!(map.keys().copied().collect::<Vec<_>>(), [(0, 4), (1, 4), (2, 4)]);
+        drop(list);
+        assert_eq!(take_idle_exact(&mut map, 14, EXACT_PRESSURE_BATCH, |_| true).len(), 3);
+        assert!(map.is_empty());
+    }
+
+    #[test]
+    fn pressure_retires_idle_exact_views_without_another_miss() {
+        if crate::host::host().is_none() {
+            return; // no host GPU
+        }
+        let store = ExactStore::new();
+        let policy = ExactPolicy { many: super::EXACT_MANY, pool_limit: 4 * EXACT_MIN_ALLOC, count_global: false };
+        let view = |at, frame| store.get_or_create(at, 256, frame, policy, || 0, || 0).unwrap();
+        let idle = Arc::downgrade(&view(0x1000, 10));
+        let list = view(0x2000, 10);
+        let slot = view(0x3000, 10).buffer.clone();
+        store.trim(11, 0, true);
+        store.trim(12, 0, false);
+        assert_eq!(store.snapshot(), (3, 0, 0));
+        store.trim(12, 0, true);
+        assert_eq!(store.snapshot(), (2, 0, 0));
+        let replacement = view(0x1000, 12);
+        assert!(!idle.ptr_eq(&Arc::downgrade(&replacement)));
+        assert!(Arc::ptr_eq(&view(0x2000, 12), &list));
+        assert_eq!(view(0x3000, 12).buffer.as_raw(), slot.as_raw());
+        drop((list, slot, replacement));
+        store.trim(14, 0, true);
+        assert_eq!(store.snapshot(), (0, 0, 0));
     }
 
     #[test]
