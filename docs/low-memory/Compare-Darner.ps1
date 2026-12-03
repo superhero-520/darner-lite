@@ -43,7 +43,8 @@ function Read-Run([string]$dir) {
     $m = [ordered]@{}
     $max = @('staging_mb','host_tex_copies_mb','title_copies_mb','vram_used_mb','shared_used_mb')
     $min = @('vram_budget_mb','shared_budget_mb')
-    $sum = @('copies_mb','tex_uploaded_mb','copyback_mb','waited_card_ms','card_lists_ms','tex_let_go','tex_remade','dropped','tex_let_go_mb','tex_remade_mb','idle_let_go_runs','idle_let_go_ms','tex_made','alloc_failed','copies_ms','copyback_ms','prep_ms','shader_hits','shader_misses')
+    $sum = @('copies_mb','tex_uploaded_mb','copyback_mb','waited_card_ms','card_lists_ms','tex_let_go','tex_remade','dropped','tex_let_go_mb','tex_remade_mb','idle_let_go_runs','idle_let_go_ms','tex_made','alloc_failed','copies_ms','copyback_ms','prep_ms','present_call_ms','title_presents','title_in_present_ms',
+        'submit_before_prep_ms','worked_ms','pipe_wait_ms','pipe_made','pipe_made_ms','pipe_loaded','pipe_loaded_ms','pipe_waits_without_pipeline','tex_refresh_ms','tex_refresh_read_mb','shader_hits','shader_misses')
     $maxFields = $null
     $sumFields = $null
     $fresh = 0
@@ -112,8 +113,16 @@ function Read-Run([string]$dir) {
     $m['n_dxgi_fresh_rows'] = $fresh
     $m['n_memory_samples'] = 0
     foreach ($k in 'working_set_bytes','private_bytes','system_commit_bytes','system_commit_pct') { $m["peak_$k"] = $null }
+    $firstCpu = $null
+    $lastCpu = $null
+    $m['mean_process_cpu_cores'] = $null
     Import-Csv -LiteralPath (Join-Path $dir 'memory.csv') | ForEach-Object {
         $m['n_memory_samples']++
+        $ticks = Get-Field $_ 'process_cpu_ticks'
+        if ($null -ne $ticks -and $ticks -ne '') {
+            $lastCpu = @([long]$_.elapsed_ms, [long]$ticks)
+            if ($null -eq $firstCpu) { $firstCpu = $lastCpu }
+        }
         foreach ($k in 'working_set_bytes','private_bytes','system_commit_bytes','system_commit_pct') {
             if ($k -eq 'system_commit_pct') {
                 $limit = Read-Number $_.system_commit_limit_bytes
@@ -125,6 +134,21 @@ function Read-Run([string]$dir) {
         }
     }
     if ($m['n_memory_samples'] -lt 1) { throw "Empty memory sample file in $dir" }
+    if ($null -ne $firstCpu -and $lastCpu[0] -gt $firstCpu[0] -and $lastCpu[1] -ge $firstCpu[1]) {
+        $m.mean_process_cpu_cores = ($lastCpu[1] - $firstCpu[1]) / (10000.0 * ($lastCpu[0] - $firstCpu[0]))
+    }
+    $m['n_gpu_engine_samples'] = 0
+    $m['peak_process_engine_pct'] = $null
+    $engineFile = Join-Path $dir 'gpu-engines.csv'
+    if (Test-Path -LiteralPath $engineFile -PathType Leaf) {
+        Import-Csv -LiteralPath $engineFile | ForEach-Object {
+            if ($_.status -ne 'observed' -or [long]$_.from_us -lt $from -or [long]$_.unix_us -gt $to) { return }
+            $value = Read-Number $_.util_pct
+            if ($null -eq $value -or $value -gt 100) { throw 'Invalid engine utilization.' }
+            $m.n_gpu_engine_samples++
+            if ($null -eq $m.peak_process_engine_pct -or $value -gt $m.peak_process_engine_pct) { $m.peak_process_engine_pct = $value }
+        }
+    }
     return @{meta=$meta; metrics=$m}
 }
 $a = Read-Run $Baseline

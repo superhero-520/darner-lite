@@ -49,10 +49,17 @@ try {
     })
     $frameFile = Join-Path $dir 'frames.csv'
     $rows | Export-Csv -NoTypeInformation -LiteralPath $frameFile
-    'elapsed_ms,working_set_bytes,private_bytes,system_commit_bytes,system_commit_limit_bytes','0,200,300,400,500' |
+    $engineFile = Join-Path $dir 'gpu-engines.csv'
+    'from_us,unix_us,status,util_pct','950000,1200000,observed,99','1000000,1300000,observed,60','1000000,1300000,observed,70','1200000,1500000,invalid_delta,','1700000,2100000,observed,92' |
+        Set-Content -LiteralPath $engineFile
+    'elapsed_ms,working_set_bytes,private_bytes,system_commit_bytes,system_commit_limit_bytes,process_cpu_ticks','0,200,300,400,500,200','400,200,300,400,500,8000200' |
         Set-Content -LiteralPath (Join-Path $dir 'memory.csv')
     $cmp = Join-Path $PSScriptRoot 'Compare-Darner.ps1'
     $a = & $cmp $dir
+    if ($a.n_gpu_engine_samples -ne 2 -or $a.peak_process_engine_pct -ne 70 -or $a.mean_process_cpu_cores -ne 2) { throw 'Invalid process engine/CPU summary.' }
+    Remove-Item -LiteralPath $engineFile
+    $legacy = & $cmp $dir
+    if ($null -ne $legacy.peak_process_engine_pct -or $legacy.n_gpu_engine_samples -ne 0) { throw 'Legacy run reported GPU utilization.' }
     if ($a.n_intervals -ne 3 -or $a.rendered_fps -ne 4 -or $a.p50_ms -ne 100 -or $a.p99_ms -ne 500 -or
         $a.low1_fps -ne 2 -or $a.peak_vram_used_mb -ne 888 -or $a.peak_shared_used_mb -ne 0 -or
         $a.peak_system_commit_pct -ne 80 -or $null -ne $a.sum_card_lists_ms -or $a.sum_copies_mb -ne 4.8 -or $a.sum_tex_let_go_mb -ne 6 -or $null -ne $a.sum_alloc_failed -or

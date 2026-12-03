@@ -146,15 +146,20 @@ try {
     $meta.start_us = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() * 1000L
     $meta.end_us = $meta.start_us + [long]$Seconds * 1000000L
     $meta | ConvertTo-Json | Set-Content -LiteralPath $metadata -Encoding UTF8
+    . "$PSScriptRoot/Read-DarnerGpuEngine.ps1"
     $sampleFile = Join-Path $dir 'memory.csv'
+    $engineFile = Join-Path $dir 'gpu-engines.csv'
+    $enginePrevious = @{}
     $writer = New-Object IO.StreamWriter($sampleFile, $false)
     try {
-        $writer.WriteLine('elapsed_ms,working_set_bytes,private_bytes,system_commit_bytes,system_commit_limit_bytes')
+        $writer.WriteLine('elapsed_ms,working_set_bytes,private_bytes,system_commit_bytes,system_commit_limit_bytes,process_cpu_ticks')
         while ($watch.ElapsedMilliseconds -lt $Seconds * 1000) {
             $proc.Refresh()
             $commit = [DarnerPerfInfo]::CommitBytes()
-            $writer.WriteLine((@($watch.ElapsedMilliseconds,$proc.WorkingSet64,$proc.PrivateMemorySize64,$commit[0],$commit[1]) -join ','))
+            $writer.WriteLine((@($watch.ElapsedMilliseconds,$proc.WorkingSet64,$proc.PrivateMemorySize64,$commit[0],$commit[1],$proc.TotalProcessorTime.Ticks) -join ','))
             $writer.Flush()
+            Read-DarnerGpuEngine -ProcessId $proc.Id -Previous $enginePrevious |
+                Export-Csv -NoTypeInformation -LiteralPath $engineFile -Append
             $wait = [int][Math]::Min(2000, [Math]::Max(0, $Seconds * 1000 - $watch.ElapsedMilliseconds))
             if ($proc.WaitForExit($wait)) { throw "Darner exited during the measurement (code $($proc.ExitCode))." }
         }
