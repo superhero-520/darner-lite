@@ -2,11 +2,6 @@ name: Windows phase two review
 
 on:
   workflow_dispatch:
-    inputs:
-      evidence_commit:
-        description: Full commit SHA on this repository's review/phase2 branch
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -17,7 +12,7 @@ jobs:
     timeout-minutes: 150
     env:
       VERIFIED_SHA: 43eaf1418b271a7f21d649ecd478206f94fe8881
-      REVIEW_SHA: ${{ inputs.evidence_commit }}
+      REVIEW_SHA: ${{ github.sha }}
       VERIFY_ROLE: phase2
       CARGO_INCREMENTAL: '0'
       CARGO_TERM_COLOR: never
@@ -34,7 +29,7 @@ jobs:
           ref: ${{ env.VERIFIED_SHA }}
           path: source
           persist-credentials: false
-      - name: Verify the review commit and apply the four engine patches
+      - name: Verify the checked-out archive and apply the four engine patches
         run: ./driver/scripts/prepare-phase2.ps1
       - name: Verify source and environment
         id: source
