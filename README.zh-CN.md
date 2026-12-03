@@ -4,7 +4,7 @@ Darner-Lite 面向独立显存和系统内存有限的 Windows x64 设备。其�
 
 ## 下载与运行
 
-**目前没有可公开下载的正式 EXE。** 当前候选在解码部分 BCPack 数据时仍需要外部表。完成替代实现的正确性和第三方授权核验后，正式版将发布到 GitHub，唯一的自定义附件为 `darner.exe`。版本说明会列出 SHA-256、源码提交和更新内容。[官方发行页](https://github.com/superhero-520/darner-lite/releases)
+**目前没有可公开下载的正式 EXE。** Darner-Lite 沿用上游 BCPack 解码器，并在编译时使用同一份原表。上游明确将这张表排除在项目许可证之外。取得单独的再分发授权并通过 Windows 验证后，发行页将提供唯一的自定义附件 `darner.exe`，版本说明列出 SHA-256、源码提交和更新内容。[最新正式版](https://github.com/superhero-520/darner-lite/releases/latest)
 
 正式版发布后，将 `darner.exe` 放入自己合法取得的 Xbox Series 游戏目录，与游戏可执行文件放在一起，双击启动，用 **F1** 打开设置。
 

@@ -4,7 +4,7 @@ Darner-Lite is a Windows x64 fork of Darner for PCs with limited dedicated GPU m
 
 ## Download
 
-**A public Windows executable is pending.** The current candidate still needs external data to decode some BCPack streams. Its replacement and third-party redistribution rights must be verified before publication. The official release page will provide a single `darner.exe`, with its SHA-256, source commit and changes in the release notes. [GitHub Releases](https://github.com/superhero-520/darner-lite/releases)
+**A public Windows executable is pending.** Darner-Lite uses Darner's original BCPack decoder and compile-time tables. Upstream excludes the common table from the project's license. A separate redistribution grant and successful Windows verification are required before publication. Each approved release offers one executable, `darner.exe`. Its SHA-256, source commit and changes appear in the release notes. [Latest release](https://github.com/superhero-520/darner-lite/releases/latest)
 
 ## Run a verified release
 
