@@ -51,7 +51,8 @@
 //! a huge number and nothing is counted twice ([`deltas`]). Nothing here can
 //! overflow-panic in a debug build.
 //!
-//! Units: ms columns have three decimals; MB is 10^6 bytes with one decimal;
+//! Units: ms columns have three decimals; MB is 10^6 bytes. Gauges have one decimal;
+//! byte deltas retain byte precision so they can be summed over a run;
 //! counts are integers; the tags are the tool's f32 as given. An empty cell
 //! is "not known on this row": not sampled on this row (process memory every
 //! [`PROCESS_EVERY`]th row, system memory every [`SYSTEM_EVERY`]th), no tags
@@ -181,7 +182,7 @@ pub(crate) enum Fmt {
     Us,
     /// Nanoseconds, written as ms with three decimals (rounded to the µs).
     Ns,
-    /// Bytes, written as MB (10^6 bytes) with one decimal.
+    /// Bytes, written as MB (10^6 bytes).
     Mb,
     /// The bits of an f32, written as the f32.
     F32,
@@ -426,7 +427,7 @@ pub(crate) fn deltas(cur: &mut Row, prev: &mut Row) {
 /// `row` as one CSV line, line end included, appended to `out`.
 pub(crate) fn format_row(row: &Row, out: &mut String) {
     use std::fmt::Write as _;
-    for (i, &(_, fmt, _)) in COLUMNS.iter().enumerate() {
+    for (i, &(_, fmt, kind)) in COLUMNS.iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
@@ -443,6 +444,9 @@ pub(crate) fn format_row(row: &Row, out: &mut String) {
             Fmt::Ns => {
                 let (whole, part) = ms(v / 1000 + u64::from(v % 1000 >= 500));
                 write!(out, "{whole}.{part:03}")
+            }
+            Fmt::Mb if kind == Kind::D && !v.is_multiple_of(100_000) => {
+                write!(out, "{}.{:06}", v / 1_000_000, v % 1_000_000)
             }
             Fmt::Mb => {
                 let tenths = v / 100_000 + u64::from(v % 100_000 >= 50_000);
@@ -880,6 +884,7 @@ mod tests {
         row.set(C::FrameMs, 1_500);
         row.set(C::PresentCallMs, 2_005);
         row.set(C::CopiesMb, 1_250_000);
+        row.set(C::StagingMb, 1_250_000);
         row.set(C::TagX, (-1.5f32).to_bits() as u64);
         let mut line = String::new();
         format_row(&row, &mut line);
@@ -889,10 +894,26 @@ mod tests {
         assert_eq!(cells[C::ElapsedMs as usize], "12.000");
         assert_eq!(cells[C::FrameMs as usize], "0.002");
         assert_eq!(cells[C::PresentCallMs as usize], "2.005");
-        assert_eq!(cells[C::CopiesMb as usize], "1.3");
+        assert_eq!(cells[C::CopiesMb as usize], "1.250000");
+        assert_eq!(cells[C::StagingMb as usize], "1.3");
         assert_eq!(cells[C::TagX as usize], "-1.5");
         assert_eq!(cells[C::HostRow as usize], "");
         assert!(line.ends_with('\n'));
+    }
+
+    #[test]
+    fn byte_deltas_round_trip_at_sub_page_sizes_and_across_a_megabyte() {
+        for bytes in [1, 4096, 49_999, 65_536, 100_000, 999_999, 1_000_000, u64::MAX] {
+            let mut row = Row::EMPTY;
+            row.set(C::CopiesMb, bytes);
+            let mut line = String::new();
+            format_row(&row, &mut line);
+            let cell = line.split(',').nth(C::CopiesMb as usize).unwrap();
+            let (whole, frac) = cell.split_once('.').unwrap();
+            let recovered = whole.parse::<u64>().unwrap() * 1_000_000
+                + frac.parse::<u64>().unwrap() * 10u64.pow(6 - frac.len() as u32);
+            assert_eq!(recovered, bytes);
+        }
     }
 
     #[test]
