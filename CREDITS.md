@@ -2,7 +2,7 @@
 
 This repository was restarted with a single first commit on 2026-12-01. The code is the work of
 everyone below, who wrote the commits of the history before that, and of the projects named in
-the README's Credits section. Thank you.
+the [technical reference's Credits section](REFERENCE.md#credits). Thank you.
 
 The graphics-heap twin, the 256-byte constant buffers and the conditional flag stores come from a contributor's performance fork (the "scarlett" branch, 2026-12-02).
 

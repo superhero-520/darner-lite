@@ -41,4 +41,6 @@ gh run view $id
 gh run download $id --name "verification-current-$sha" --dir "verification-$id"
 ```
 
-对第一份单主线整合 `f5eb32d` 的 A/B/C 工具包已完成 Windows 5.1/7 解压运行和双来源重建。可复核的工具 ZIP SHA-256 为 `6768317f66c73f8c43211eb8105a8d90f77c54cff86aaabc3e9cb964a26f024b`。[Windows 测试与工件](https://github.com/superhero-520/darner-lite/actions/runs/47048267276) · [项目 Releases](https://github.com/superhero-520/darner-lite/releases)
+## 发行策略
+
+面向用户仅发布 Windows x64 原生 `darner.exe`。Release 描述列出源码 SHA、可执行文件 SHA-256 和变更。开发脚本用于维护者的回归测试。旧工具包发行与对应远端标签已撤下。单文件候选必须在干净的 Windows 环境中不设置外部表路径也能实际通过完整 BCPack 参考向量，并且通过与同一源码相关联的原生发行、许可证及对应源码审核。[发行检查](release/README.md)
