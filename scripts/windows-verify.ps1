@@ -131,9 +131,9 @@ try {
                     'bench::tests::byte_deltas_round_trip_at_sub_page_sizes_and_across_a_megabyte',
                     'cardmeter::tests::the_two_names_are_shortened_independently_at_character_boundaries'
                 )
-                $byPackage['darner-formats'] = @('bcpack::table_file::tests::authenticates_every_byte_and_bounds_the_read')
-                $byPackage['darner-hle'] = @('modules::dstorage::tests::bcpack_cache_initializes_once_for_success_and_failure',
-                    'modules::dstorage::tests::bcpack_table_configuration_errors_identify_the_failure')
+                $byPackage['darner-formats'] = @('bcpack::goldens::independent_synthetic_goldens')
+                $byPackage['darner-hle'] = @('modules::dstorage::tests::bcpack_requests_unpack_into_the_destination',
+                    'modules::dstorage::tests::zlib_then_bcpack')
             }
             foreach ($pkg in $byPackage.Keys) {
                 $tests = $byPackage[$pkg]

@@ -28,11 +28,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           path: source
+          fetch-depth: 0
           ref: ${{ inputs.revision == 'frozen-candidate' && '68cb7c85677733919455b75e8c8ea06821ea3177' || env.SOURCE_SHA }}
           persist-credentials: false
       - name: Recreate the exact frozen candidate
         if: inputs.revision == 'frozen-candidate'
         run: python driver/scripts/restore-frozen-round1.py source
+      - name: Prepare the build input for the current source
+        if: inputs.revision == 'native-current'
+        run: python driver/scripts/prepare-upstream-bcpack.py --repo source
       - name: Test evidence parser
         run: python driver/scripts/tests/test_gpu_diagnostics.py
       - name: Build test programs and diagnose four isolated cases

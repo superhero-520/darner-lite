@@ -46,14 +46,19 @@ jobs:
         with:
           ref: ${{ matrix.role == 'candidate' && '68cb7c85677733919455b75e8c8ea06821ea3177' || env.VERIFIED_SHA }}
           path: source
+          fetch-depth: 0
           persist-credentials: false
       - name: Recreate the exact frozen candidate from the archived text patches
         if: matrix.role == 'candidate'
         run: python driver/scripts/restore-frozen-round1.py source
+      - name: Prepare the original upstream compile-time data on the temporary runner
+        if: matrix.role == 'current'
+        run: python driver/scripts/prepare-upstream-bcpack.py --repo source
       - name: Verify source and record build environment
         id: source
         run: ./driver/scripts/windows-verify.ps1 -Stage Source
       - name: Locked Release build, smoke tests and SHA-256
+        id: release
         if: ${{ !cancelled() && steps.source.outcome == 'success' }}
         run: ./driver/scripts/windows-verify.ps1 -Stage Release
       - name: Upload native Release checksums before the test suite
