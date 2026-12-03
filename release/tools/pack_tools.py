@@ -21,18 +21,22 @@ def git(*args):
 
 
 def pack(output):
+    paths = {name: "docs/low-memory/" + name for name in FILES}
+    paths.update({"pack_tools.py": "release/tools/pack_tools.py", "README.md": "release/tools/README.md", "LICENSE": "LICENSE"})
+    selected = set(paths.values())
     tree = {}
     for row in git("ls-tree", "--full-tree", "-r", "-z", "HEAD").split(b"\0"):
         if not row:
             continue
         meta, path = row.split(b"\t")
+        name = path.decode()
+        if MAIN_LAYOUT and name not in selected:
+            continue
         mode, kind, oid = meta.split()
         if (mode, kind) != (b"100644", b"blob"):
             raise ValueError("Only regular text sources are accepted")
-        tree[path.decode()] = oid
+        tree[name] = oid
     if MAIN_LAYOUT:
-        paths = {name: "docs/low-memory/" + name for name in FILES}
-        paths.update({"pack_tools.py": "release/tools/pack_tools.py", "README.md": "release/tools/README.md", "LICENSE": "LICENSE"})
         tree = {name: tree[path] for name, path in paths.items()}
     if set(tree) != set(FILES + CONTROL):
         raise ValueError("Tagged source file list differs from the audited list")
