@@ -14431,9 +14431,7 @@ mod exact_tests {
 
     #[test]
     fn pressure_retires_idle_exact_views_without_another_miss() {
-        if crate::host::host().is_none() {
-            return; // no host GPU
-        }
+        crate::host::host().expect("this exact-view lifetime test needs a D3D12 device");
         let store = ExactStore::new();
         let policy = ExactPolicy { many: super::EXACT_MANY, pool_limit: 4 * EXACT_MIN_ALLOC, count_global: false };
         let view = |at, frame| store.get_or_create(at, 256, frame, policy, || 0, || 0).unwrap();
