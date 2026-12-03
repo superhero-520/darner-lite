@@ -124,6 +124,16 @@ try {
             $byPackage = [ordered]@{'darner-gpu'=$gpu; 'darner-pipeline'=$pipeline}
             if ($env:VERIFY_ROLE -eq 'current') {
                 $byPackage['darner-gpu'] += @(
+                    'ahead::tests::shared_reserve_tracks_physical_and_nonlocal_pressure_independently',
+                    'ahead::tests::shared_reserve_accounts_for_growth_between_samples',
+                    'ahead::tests::shared_reserve_reclaims_in_batches_without_touching_issued_buffers',
+                    'pool::tests::inflight_spare_rechecks_the_pool_before_retention',
+                    'pool::tests::an_empty_block_returned_during_speculation_satisfies_the_spare_limit',
+                    'host::spare::concurrent_scratch_returns_share_one_byte_limit',
+                    'host::spare::upload_oom_reclaims_shared_scratch_before_one_retry',
+                    'shadow::exact_tests::bounded_exact_eviction_preserves_held_and_recent_views',
+                    'shadow::exact_tests::pressure_retires_idle_exact_views_without_another_miss',
+                    'residency::tests::disabled_title_and_window_copies_have_distinct_placement_counters',
                     'ahead::tests::a_full_card_store_needs_no_refill_budget_query',
                     'pool::tests::parked_block_reservations_share_the_nonlocal_ceiling_between_samples',
                     'resource::park::tests::each_move_uses_the_budget_from_its_own_sample',
