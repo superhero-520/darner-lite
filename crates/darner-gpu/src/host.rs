@@ -1784,6 +1784,14 @@ fn command_error(operation: &str, error: &windows::core::Error) -> String {
     text
 }
 
+/// Sample budgets at the first committed upload/shared buffer OOM, before cleanup or retry.
+fn first_buffer_oom(operation: &str, size: u64, error: &windows::core::Error) {
+    static FIRST: std::sync::Once = std::sync::Once::new();
+    if error.code() == windows::Win32::Foundation::E_OUTOFMEMORY {
+        FIRST.call_once(|| tracing::warn!(size, detail = %command_error(operation, error), "first buffer OOM"));
+    }
+}
+
 /// Close reports errors encountered while recording. Keep the operation’s own
 /// HRESULT separate from the device removal reason that `fail` obtains.
 fn list_close_error(error: &windows::core::Error) -> String {
@@ -4489,20 +4497,25 @@ pub fn trim_spare_chunks() -> u64 {
     bytes + ahead
 }
 
+/// After OOM, drain both kinds of idle scratch before deciding whether a retry can help.
+fn drain_scratch_spares<T>(pools: [&Mutex<Spare<T>>; 2]) -> (u64, u64) {
+    let (mut count, mut bytes) = (0, 0);
+    for pool in pools {
+        let chunks = pool.lock().unwrap_or_else(|e| e.into_inner()).trim_to(0);
+        count += chunks.len() as u64;
+        bytes += chunks.iter().map(|(_, size)| *size).sum::<u64>();
+        // D3D12 resources may be destroyed here, outside the pool lock.
+    }
+    (count, bytes)
+}
+
 /// Every spare no list holds, at once: the scratch chunks and the pooled copy sources
 /// ([`UPLOAD_SPARE`]), whatever [`keeps_under_pressure`] would keep. For an upload buffer
 /// refused for want of memory ([`Host::upload_buffer`]): those spares are upload and shared
 /// buffers in the same budget, the PC's memory the card may use, which can run out while the
 /// PC still has memory free. The bytes freed.
 fn free_all_spares() -> u64 {
-    let chunks: Vec<(Chunk, u64)> = {
-        let mut spare = SPARE.lock().unwrap_or_else(|e| e.into_inner());
-        spare.bytes = 0;
-        spare.low = 0;
-        std::mem::take(&mut spare.kept)
-    };
-    let count = chunks.len() as u64;
-    let mut bytes: u64 = chunks.iter().map(|(_, s)| *s).sum();
+    let (count, mut bytes) = drain_scratch_spares([&SPARE, &SPARE_SHARED]);
     ALIVE[1].fetch_sub(count, Ordering::Relaxed);
     ALIVE[2].fetch_sub(bytes, Ordering::Relaxed);
     ALIVE[3].fetch_sub(count, Ordering::Relaxed);
@@ -4518,7 +4531,6 @@ fn free_all_spares() -> u64 {
         uploads.extend(std::mem::take(&mut spare.kept));
     }
     // Freed outside the locks.
-    drop(chunks);
     drop(uploads);
     bytes
 }
@@ -17404,10 +17416,11 @@ impl Host {
                     None,
                     &mut buffer,
                 )
+                .inspect_err(|e| first_buffer_oom("CreateCommittedResource (upload)", size, e))
                 .and_then(|()| {
                     let b = buffer.as_ref().ok_or_else(windows::core::Error::empty)?;
-                    buffer_resident(&self.device, b)?;
-                    b.Map(0, None, Some(&mut data))
+                    buffer_resident(&self.device, b).inspect_err(|e| first_buffer_oom("residency (upload)", size, e))?;
+                    b.Map(0, None, Some(&mut data)).inspect_err(|e| first_buffer_oom("Map (upload)", size, e))
                 })
         }?;
         let buffer = buffer.ok_or_else(windows::core::Error::empty)?;
@@ -20691,11 +20704,12 @@ impl Host {
                     None,
                     &mut buffer,
                 )
+                .inspect_err(|e| first_buffer_oom("CreateCommittedResource (shared)", size, e))
                 .and_then(|()| {
                     let b = buffer.as_ref().ok_or_else(windows::core::Error::empty)?;
-                    buffer_resident(&self.device, b)?;
-                    buffer_mapped(&self.device)?;
-                    b.Map(0, None, Some(&mut data))
+                    buffer_resident(&self.device, b).inspect_err(|e| first_buffer_oom("residency (shared)", size, e))?;
+                    buffer_mapped(&self.device).inspect_err(|e| first_buffer_oom("mapping admission (shared)", size, e))?;
+                    b.Map(0, None, Some(&mut data)).inspect_err(|e| first_buffer_oom("Map (shared)", size, e))
                 })
         });
         #[cfg(feature = "diagnostics")]
@@ -21435,6 +21449,28 @@ mod spare {
         );
         assert_eq!((made.map_err(|e| e.code()), freed, tries.get()), (Err(E_INVALIDARG), 0, 1));
         assert!(!asked_to_free.get());
+    }
+
+    #[test]
+    fn upload_oom_reclaims_shared_scratch_before_one_retry() {
+        use std::cell::Cell;
+        use std::sync::Mutex;
+        use windows::Win32::Foundation::E_OUTOFMEMORY;
+        let upload = Mutex::new(Spare::new());
+        let shared = Mutex::new(Spare::new());
+        let mut p = shared.lock().unwrap();
+        p.give("borrowed", 4 << 20, 16 << 20);
+        let borrowed = p.take(4 << 20).unwrap();
+        p.give("idle", 8 << 20, 16 << 20);
+        drop(p);
+        let attempts = Cell::new(0);
+        let (result, freed) = make_or_free_and_retry(|| {
+            attempts.set(attempts.get() + 1);
+            if shared.lock().unwrap().bytes != 0 { Err(E_OUTOFMEMORY.into()) } else { Ok(()) }
+        }, || super::drain_scratch_spares([&upload, &shared]).1);
+        assert!(result.is_ok());
+        assert_eq!((attempts.get(), freed, borrowed), (2, 8 << 20, "borrowed"));
+        assert_eq!(super::drain_scratch_spares([&upload, &shared]), (0, 0));
     }
 
     #[test]
