@@ -60,7 +60,7 @@ def classify(name, output, exit_code, timed_out):
     capability = re.search(r"highest shader model here (0x[0-9a-f]{1,4}); such a root signature was (made|refused)\)", output)
     if name == GPU and capability:
         model, root = capability.groups()
-        result.update(reportedShaderModel=model, directRoot=root)
+        result.update(reportedShaderModel=model, directRoot=root, coverage="upload_queue_operations_not_run")
         if int(model, 16) < 0x66:
             categories.append("shader_model_below_6_6")
         if root == "refused":
@@ -71,8 +71,10 @@ def classify(name, output, exit_code, timed_out):
         categories.append("no_sm66_backend")
     elif name == GPU and "D3D12 device required for upload queue test" in output:
         categories.append("host_device_unavailable")
+        result["coverage"] = "upload_queue_operations_not_run"
     elif name == WARP and re.search(r"^WARP:", output, re.M):
         categories.append("warp_device_unavailable")
+        result["coverage"] = "ray_query_pipeline_not_run"
     elif name == WAVE and "expected recovered WaveSize(32)" in output:
         categories.append("wave_size_assertion")
         sizes = re.search(r"left: Some\((32|64)\)\s+right: Some\((32|64)\)", output)
@@ -154,8 +156,13 @@ def main(sha, destination):
     build_code, binaries, status = build()
     report = {"source": sha, "buildExitCode": build_code, "buildStatus": status,
               "limitSecondsPerTest": TIMEOUT, "tests": []}
-    for package, exe in binaries.items():
-        names = CASES[package]
+    for package, names in CASES.items():
+        exe = binaries.get(package)
+        if exe is None:
+            report["tests"].extend({"test": name, "matched": False, "exitCode": None,
+                                    "status": "not_run", "categories": [], "hresults": []}
+                                   for name in names)
+            continue
         for name in names:
             record = run_test(exe, name)
             report["tests"].append(record)

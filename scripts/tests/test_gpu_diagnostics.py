@@ -61,6 +61,23 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(failure["earlyZChecks"], {"validator": "failed"})
         self.assertEqual(failure["validatorRule"], "unwritten_sv_depth")
 
+    def test_missing_executables_have_no_test_result(self):
+        sha = "1" * 40
+        with tempfile.TemporaryDirectory() as temp, patch.object(diag, "build", return_value=(1, {}, "failed")), \
+                patch.object(subprocess, "check_output", return_value=sha), contextlib.redirect_stdout(io.StringIO()):
+            out = Path(temp) / "report.json"
+            self.assertEqual(diag.main(sha, out), 1)
+            tests = json.loads(out.read_text())["tests"]
+        self.assertEqual([t["test"] for t in tests], [diag.GPU, diag.WAVE, diag.EARLY, diag.WARP])
+        self.assertTrue(all(t["status"] == "not_run" and t["exitCode"] is None and not t["matched"] for t in tests))
+
+    def test_device_exit_preserves_failure_and_reports_unexecuted_operations(self):
+        gpu = self.failure(diag.GPU, "highest shader model here 0x62; such a root signature was made)", 3)
+        self.assertEqual((gpu["status"], gpu["exitCode"], gpu["coverage"]),
+                         ("failed", 3, "upload_queue_operations_not_run"))
+        warp = self.failure(diag.WARP, "\nWARP: device unavailable")
+        self.assertEqual((warp["status"], warp["coverage"]), ("failed", "ray_query_pipeline_not_run"))
+
     def test_failed_case_does_not_hide_the_other_processes(self):
         names = []
         def run(args, *, stdout, stderr, timeout):
