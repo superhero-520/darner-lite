@@ -87,8 +87,9 @@ It includes:
 
 - host buffers made since the start as the API reports them: count and MB by `HeapClass`;
 - copies whose GPU-visible side is system memory: alive count and MB by `Fallback` reason
-  (switch off, not eligible, host unavailable, budget, cap, allocation failed, view copy), and the
-  total made since the start;
+  (switch off for title buffers or address windows, not eligible, host unavailable, budget, cap,
+  allocation failed, view copy), and the total made since the start. The two switch-off counts
+  cover live GPU-visible copies. Some can still be in use by a command list or awaiting retirement;
 - directly backed copies: windows and title buffers alive, total made, and the refused direct asks
   by `NoDirect` reason (not openable, cap, host refused, host unavailable);
 - graphics heap twin: the size of its single `GPU_UPLOAD` allocation. The CPU copies changed

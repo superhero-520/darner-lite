@@ -1482,7 +1482,7 @@ fn window_admission(size: u64) -> Result<(), crate::residency::Fallback> {
     use crate::residency::Fallback;
     let most = window_card_most();
     if most == 0 || !cards() {
-        return Err(Fallback::SwitchOff);
+        return Err(Fallback::WindowSwitchOff);
     }
     let Some(host) = host() else {
         return Err(Fallback::HostUnavailable);

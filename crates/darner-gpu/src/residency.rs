@@ -540,8 +540,10 @@ pub(crate) fn placed(resource: &ID3D12Resource, bytes: u64) {
 /// `shadow::window_admission`): the copy's GPU-visible side is system memory.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Fallback {
-    /// The switch that makes device-local sides is off.
+    /// Device-local sides for title buffers are disabled.
     SwitchOff,
+    /// Device-local sides for address windows are disabled or their configured cap is zero.
+    WindowSwitchOff,
     /// Too small, too big, or the path does not apply to it.
     NotEligible,
     /// The host compare machinery or the device is missing.
@@ -556,7 +558,7 @@ pub(crate) enum Fallback {
     ViewCopy,
 }
 
-const FALLBACKS: usize = 7;
+const FALLBACKS: usize = 8;
 
 impl Fallback {
     fn index(self) -> usize {
@@ -568,12 +570,14 @@ impl Fallback {
             Fallback::Cap => 4,
             Fallback::AllocationFailed => 5,
             Fallback::ViewCopy => 6,
+            Fallback::WindowSwitchOff => 7,
         }
     }
 
     fn name(self) -> &'static str {
         match self {
-            Fallback::SwitchOff => "switch off",
+            Fallback::SwitchOff => "switch off (title buffers)",
+            Fallback::WindowSwitchOff => "switch off (address windows)",
             Fallback::NotEligible => "not eligible",
             Fallback::HostUnavailable => "host unavailable",
             Fallback::Budget => "budget",
@@ -603,19 +607,7 @@ pub(crate) fn fallback_add(bytes: u64, why: Fallback) {
 
 /// Bytes of copies alive now whose GPU-visible side is system memory.
 pub(crate) fn fallback_live_bytes() -> u64 {
-    let mut bytes = 0u64;
-    for reason in [
-        Fallback::SwitchOff,
-        Fallback::NotEligible,
-        Fallback::HostUnavailable,
-        Fallback::Budget,
-        Fallback::Cap,
-        Fallback::AllocationFailed,
-        Fallback::ViewCopy,
-    ] {
-        bytes += FALLBACK_LIVE[reason.index()][1].load(Ordering::Relaxed);
-    }
-    bytes
+    FALLBACK_LIVE.iter().map(|row| row[1].load(Ordering::Relaxed)).sum()
 }
 
 /// Such a copy went.
@@ -736,6 +728,7 @@ pub(crate) fn placement_line() {
         Fallback::HostUnavailable,
         Fallback::NotEligible,
         Fallback::SwitchOff,
+        Fallback::WindowSwitchOff,
         Fallback::ViewCopy,
     ];
     // `DARNER_MEMORY_REPORT=0` silences the line; =1 forces it when no copy is in system memory;
@@ -948,6 +941,16 @@ mod tests {
         assert_eq!(fallback_mib(1 << 20), 1);
         assert_eq!(fallback_mib(4 << 20), 4);
         assert_eq!(fallback_mib(3 << 30), 3 * 1024);
+    }
+
+    #[test]
+    fn disabled_title_and_window_copies_have_distinct_placement_counters() {
+        let title = Fallback::SwitchOff;
+        let window = Fallback::WindowSwitchOff;
+        assert!(!std::ptr::eq(&FALLBACK_LIVE[title.index()], &FALLBACK_LIVE[window.index()]));
+        assert!(!std::ptr::eq(&FALLBACK_TOTAL[title.index()], &FALLBACK_TOTAL[window.index()]));
+        assert_eq!(title.name(), "switch off (title buffers)");
+        assert_eq!(window.name(), "switch off (address windows)");
     }
 
     #[test]
