@@ -29,3 +29,16 @@ cargo test --locked --workspace --no-fail-fast
 原始独立提交和历史树保存在经空仓库恢复验证的本地 Git 备份中。完整备份含历史 BCPack 表，只能在授权环境内保存。主线保有审查过的文本补丁、作者与提交记录，以及原生测试结果。老的增量包、全部工作树及未采纳的实验可由本地快照继续开发。历史报告中出现的旧分支名为记录当时的引用。GitHub 分支删除无法清除 main 祖先中的原表；可见性变更及历史重写须另行授权。[分支盘点](docs/low-memory/phase3/BRANCH-AUDIT.md) · [历史分发审计](docs/low-memory/archive/phase3/audit/RIGHTS-AND-CONTAINMENT.md)
 
 下一步在 R9000P 做冻结场景与过场的 A/B/C 快测，再测为期一小时的稳定性；按 CPU 工作、队列等待、Host Copy、PSO 编译和分页事件归因。独立开发 RT 实验，继续调查 WARP 适配器、剩余 shader 断言及完整工作区失败。引擎 Release 需要源码、依赖及二进制的许可审核和同一 main SHA 的通过记录。[发行门禁](release/README.md)
+
+## 取得本次检出的原生结果
+
+在本仓库运行以下命令。按 SHA 选择 `windows.yml`，避免把冻结版本、脚本验证或前一次推送误认成当前版本。完整组即使有失败也会尽量上传 `Workspace.json`，其中保留通过、失败、忽略名称和异常进程。与旧 `main` 的 66 个失败名使用相同的集合口径；崩溃或未报告的测试需单独标记。旧版完整清单位于 [archive/phase2](docs/low-memory/archive/phase2/reports/native/main-47037138314/verification)。
+
+```powershell
+$sha = git rev-parse HEAD
+$id = gh run list --workflow windows.yml --branch main --commit $sha --limit 1 --json databaseId --jq '.[0].databaseId'
+gh run view $id
+gh run download $id --name "verification-current-$sha" --dir "verification-$id"
+```
+
+对第一份单主线整合 `f5eb32d` 的 A/B/C 工具包已完成 Windows 5.1/7 解压运行和双来源重建。可复核的工具 ZIP SHA-256 为 `6768317f66c73f8c43211eb8105a8d90f77c54cff86aaabc3e9cb964a26f024b`。[Windows 测试与工件](https://github.com/superhero-520/darner-lite/actions/runs/47048267276) · [项目 Releases](https://github.com/superhero-520/darner-lite/releases)
