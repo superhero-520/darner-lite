@@ -2619,11 +2619,17 @@ mod tests {
     fn reset_error_preserves_the_operation_and_hresult() {
         use windows::Win32::Foundation::{E_INVALIDARG, E_OUTOFMEMORY};
         use windows::core::Error;
-        let oom = command_error("a host command allocator did not reset", &Error::from_hresult(E_OUTOFMEMORY));
+        let oom = command_error(
+            "a host command allocator did not reset",
+            &Error::from_hresult(E_OUTOFMEMORY),
+        );
         assert!(oom.starts_with("a host command allocator did not reset"));
         assert!(oom.contains("0x8007000E"));
         let invalid = Error::from_hresult(E_INVALIDARG);
-        assert_eq!(command_error("a host command list did not reset", &invalid), format!("a host command list did not reset ({invalid})"));
+        assert_eq!(
+            command_error("a host command list did not reset", &invalid),
+            format!("a host command list did not reset ({invalid})")
+        );
     }
 
     #[test]
@@ -2640,11 +2646,17 @@ mod tests {
         ] {
             let error = Error::from_hresult(code);
             let text = list_close_error(&error);
-            assert!(text.contains(&error.to_string()) && text.contains(class), "{text}");
+            assert!(
+                text.contains(&error.to_string()) && text.contains(class),
+                "{text}"
+            );
             assert!(!text.contains("the PC ran out of memory"), "{text}");
         }
         let unknown = Error::from_hresult(E_FAIL);
-        assert_eq!(list_close_error(&unknown), format!("a host command list did not close ({unknown})"));
+        assert_eq!(
+            list_close_error(&unknown),
+            format!("a host command list did not close ({unknown})")
+        );
     }
 
     #[test]
@@ -13017,11 +13029,17 @@ impl HostList {
             // SAFETY: the list is not executing; a fresh allocator is new
             // and empty.
             if !fresh && let Err(e) = unsafe { allocator.Reset() } {
-                fail(format_args!("{}", command_error("a host command allocator did not reset", &e)));
+                fail(format_args!(
+                    "{}",
+                    command_error("a host command allocator did not reset", &e)
+                ));
             }
             // SAFETY: the list is not executing and its allocator is ready.
             if let Err(e) = unsafe { self.list.Reset(&*allocator, None) } {
-                fail(format_args!("{}", command_error("a host command list did not reset", &e)));
+                fail(format_args!(
+                    "{}",
+                    command_error("a host command list did not reset", &e)
+                ));
             }
         }
         // The list is open and empty. One left open was begun when it was reset

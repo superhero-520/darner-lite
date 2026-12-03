@@ -65,8 +65,13 @@ pub(crate) fn room(memory: Option<[u64; 4]>) {
     // So too with `DARNER_TEX_PARK=1` over the park's own target: its
     // texture blocks are shut to new copies then ([`CARD_OVER`]) and go as
     // they empty.
-    let park_trim = park_on() && memory.is_some_and(|[budget, used, ..]| used > park_card_target(budget));
-    let texture_limit = if texture_trim && card_over_target(memory) || park_trim { 0 } else { texture_limit };
+    let park_trim =
+        park_on() && memory.is_some_and(|[budget, used, ..]| used > park_card_target(budget));
+    let texture_limit = if texture_trim && card_over_target(memory) || park_trim {
+        0
+    } else {
+        texture_limit
+    };
     if texture_trim || park_trim {
         SPARES.store(texture_limit, Ordering::Relaxed);
     }
@@ -1283,7 +1288,9 @@ pub(crate) fn park_shared_headroom(
     {
         let keep_free = keep_free_override.unwrap_or_else(|| default_park_shared_keep_free(shared_budget));
         // Reserve each block against both limits until the next DXGI reading.
-        let cap = shared_budget.saturating_sub(keep_free).min(pc_shared_limit(shared_budget));
+        let cap = shared_budget
+            .saturating_sub(keep_free)
+            .min(pc_shared_limit(shared_budget));
         headroom = headroom.min(cap.saturating_sub(shared_used));
     }
     if let Some(cap) = max_park_bytes {
@@ -1492,7 +1499,9 @@ fn pc_shared_limit(budget: u64) -> u64 {
 /// command list failed to close with 0x8007000E or the driver stopped (codeberg #19, #32,
 /// #35). A texture refused here waits for room like one the card has none for.
 pub(crate) fn pc_shared_has_room(shared_budget: u64, shared_used: u64, critical: bool) -> bool {
-    !critical && (shared_budget == 0 || shared_used.saturating_add(BLOCK) <= pc_shared_limit(shared_budget))
+    !critical
+        && (shared_budget == 0
+            || shared_used.saturating_add(BLOCK) <= pc_shared_limit(shared_budget))
 }
 
 /// A block of the PC's memory for parked textures ([`park_on`]).
@@ -4160,7 +4169,15 @@ mod tests {
         const GIB: u64 = 1 << 30;
         let headroom = |local, budget, used, keep, commit, critical| {
             park_shared_headroom(
-                Some([local, 0, budget, used]), 0, None, keep, Some(8 * GIB), GIB, Some(commit), 2 * GIB, critical,
+                Some([local, 0, budget, used]),
+                0,
+                None,
+                keep,
+                Some(8 * GIB),
+                GIB,
+                Some(commit),
+                2 * GIB,
+                critical,
             )
         };
         assert_eq!(headroom(4 * GIB, 0, 0, None, 8 * GIB, false), 6 * GIB);
@@ -4172,20 +4189,44 @@ mod tests {
                 assert!(pc_shared_has_room(budget, used, false));
                 let grants = AtomicU64::new(headroom(local, budget, used, keep, 8 * GIB, false));
                 let accepted = std::thread::scope(|scope| {
-                    let threads: Vec<_> = (0..8).map(|_| scope.spawn(|| take_headroom(&grants))).collect();
-                    threads.into_iter().map(|worker| usize::from(worker.join().unwrap())).sum::<usize>()
+                    let threads: Vec<_> = (0..8)
+                        .map(|_| scope.spawn(|| take_headroom(&grants)))
+                        .collect();
+                    threads
+                        .into_iter()
+                        .map(|worker| usize::from(worker.join().unwrap()))
+                        .sum::<usize>()
                 });
                 assert_eq!(accepted, 2);
                 assert_eq!(grants.load(Ordering::Relaxed), 0);
                 // A budget drop can close growth immediately; a later recovery admits one block.
                 assert_eq!(headroom(local, budget - GIB, used, keep, 8 * GIB, false), 0);
-                assert_eq!(headroom(local, budget, ceiling - BLOCK, keep, 8 * GIB, false), BLOCK);
-                assert_eq!(headroom(local, budget, used, keep, 2 * GIB + BLOCK - 1, false), BLOCK - 1);
+                assert_eq!(
+                    headroom(local, budget, ceiling - BLOCK, keep, 8 * GIB, false),
+                    BLOCK
+                );
+                assert_eq!(
+                    headroom(local, budget, used, keep, 2 * GIB + BLOCK - 1, false),
+                    BLOCK - 1
+                );
                 assert_eq!(headroom(local, budget, used, keep, 8 * GIB, true), 0);
             }
             // A stricter default or a user reserve still wins.
-            assert_eq!(headroom(local, 8 * GIB, 6 * GIB - BLOCK, None, 8 * GIB, false), BLOCK);
-            assert_eq!(headroom(local, 8 * GIB, 5 * GIB - BLOCK, Some(3 * GIB), 8 * GIB, false), BLOCK);
+            assert_eq!(
+                headroom(local, 8 * GIB, 6 * GIB - BLOCK, None, 8 * GIB, false),
+                BLOCK
+            );
+            assert_eq!(
+                headroom(
+                    local,
+                    8 * GIB,
+                    5 * GIB - BLOCK,
+                    Some(3 * GIB),
+                    8 * GIB,
+                    false
+                ),
+                BLOCK
+            );
         }
     }
 

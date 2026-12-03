@@ -146,7 +146,12 @@ fn card_pressure(was: bool, budget: u64, used: u64) -> bool {
 }
 
 /// Query the adapter only if the worker could add a card buffer to the store.
-fn wants_card_buffer(wanted: bool, stored: usize, goal: usize, room: impl FnOnce() -> bool) -> bool {
+fn wants_card_buffer(
+    wanted: bool,
+    stored: usize,
+    goal: usize,
+    room: impl FnOnce() -> bool,
+) -> bool {
     wanted && stored < goal && room()
 }
 
@@ -349,7 +354,8 @@ fn fill() {
         // On the card only while it has room to spare: a store there must not take what
         // textures need (seven tenths of the budget; the title's own copies stop at eight).
         let refill_card = wants_card_buffer(card_wanted, card, card_want, || {
-            host.video_memory().is_none_or(|[budget, used, ..]| used + SIZE <= budget / 100 * card_pct())
+            host.video_memory()
+                .is_none_or(|[budget, used, ..]| used + SIZE <= budget / 100 * card_pct())
         });
         let (more_shared, more_card) = (
             shared < want && !ram_high,

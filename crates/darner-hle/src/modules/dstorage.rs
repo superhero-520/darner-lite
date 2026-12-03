@@ -2545,22 +2545,37 @@ fn cached_bcpack_tables(
     cache: &OnceLock<Result<Tables, HRESULT>>,
     load: impl FnOnce() -> Result<Tables, (HRESULT, String)>,
 ) -> Result<&Tables, HRESULT> {
-    cache.get_or_init(|| {
-        load().map_err(|(code, why)| {
-            tracing::warn!("dstorage: BCPack requests fail: {why}; configure the file and restart Darner");
-            code
+    cache
+        .get_or_init(|| {
+            load().map_err(|(code, why)| {
+                tracing::warn!(
+                    "dstorage: BCPack requests fail: {why}; configure the file and restart Darner"
+                );
+                code
+            })
         })
-    }).as_ref().map_err(|&code| code)
+        .as_ref()
+        .map_err(|&code| code)
 }
 
 fn load_bcpack_file(path: Option<std::ffi::OsString>) -> Result<Tables, (HRESULT, String)> {
-    let path = path.filter(|p| !p.is_empty()).ok_or_else(|| (
-        E_NOTIMPL, "set DARNER_BCPACK_TABLES to your local BCPack table file".to_owned(),
-    ))?;
+    let path = path.filter(|p| !p.is_empty()).ok_or_else(|| {
+        (
+            E_NOTIMPL,
+            "set DARNER_BCPACK_TABLES to your local BCPack table file".to_owned(),
+        )
+    })?;
     let path = std::path::Path::new(&path);
     Tables::load(path).map_err(|error| {
-        let code = if error.kind() == std::io::ErrorKind::InvalidData { INVALID_DATA } else { from_win32(&error) };
-        (code, format!("DARNER_BCPACK_TABLES {}: {error}", path.display()))
+        let code = if error.kind() == std::io::ErrorKind::InvalidData {
+            INVALID_DATA
+        } else {
+            from_win32(&error)
+        };
+        (
+            code,
+            format!("DARNER_BCPACK_TABLES {}: {error}", path.display()),
+        )
     })
 }
 
@@ -4260,7 +4275,11 @@ mod tests {
         for model in 0..128 {
             let group = model / 16;
             for bucket in 0..9 {
-                let frequency: u16 = if bucket < group + 2 { 1 << (15 - group) } else { 0 };
+                let frequency: u16 = if bucket < group + 2 {
+                    1 << (15 - group)
+                } else {
+                    0
+                };
                 bytes.extend_from_slice(&frequency.to_le_bytes());
             }
         }
@@ -4283,9 +4302,17 @@ mod tests {
                         for _ in 0..64 {
                             let result = cached_bcpack_tables(&cache, || {
                                 calls.fetch_add(1, Ordering::Relaxed);
-                                if succeed { synthetic_bcpack_tables() } else { load_bcpack_file(None) }
+                                if succeed {
+                                    synthetic_bcpack_tables()
+                                } else {
+                                    load_bcpack_file(None)
+                                }
                             });
-                            if succeed { assert!(result.is_ok()); } else { assert_eq!(result.err(), Some(E_NOTIMPL)); }
+                            if succeed {
+                                assert!(result.is_ok());
+                            } else {
+                                assert_eq!(result.err(), Some(E_NOTIMPL));
+                            }
                         }
                     });
                 }
@@ -4298,7 +4325,9 @@ mod tests {
     fn bcpack_table_configuration_errors_identify_the_failure() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sidecar");
-        let (code, why) = load_bcpack_file(Some(path.clone().into_os_string())).err().unwrap();
+        let (code, why) = load_bcpack_file(Some(path.clone().into_os_string()))
+            .err()
+            .unwrap();
         assert_eq!(code, 0x8007_0002u32 as HRESULT); // ERROR_FILE_NOT_FOUND
         assert!(why.contains("sidecar"));
         std::fs::write(&path, vec![0; bcpack::TABLES_SIZE]).unwrap();

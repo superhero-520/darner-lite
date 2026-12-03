@@ -963,7 +963,10 @@ mod tests {
         let mut names = std::collections::BTreeSet::from([format!("{short_a}界")]);
         assert_eq!(name_of(&names), format!("1 pipeline: {short_a}"));
         names.insert(format!("{short_b}回"));
-        assert_eq!(name_of(&names), format!("2 pipelines: {short_a} / {short_b}"));
+        assert_eq!(
+            name_of(&names),
+            format!("2 pipelines: {short_a} / {short_b}")
+        );
     }
 
     #[test]

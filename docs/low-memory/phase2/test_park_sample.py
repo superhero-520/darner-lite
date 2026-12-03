@@ -3,6 +3,7 @@ Usage from the working tree: python3 docs/low-memory/phase2/test_park_sample.py 
 """
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,8 +21,9 @@ def line(source, prefix):
 def harness(pool, worker):
     # Extract the worker call and the pool sweep expression from this revision.
     tick = function(worker, "fn tick() {")
-    arg = next(row.strip() for row in tick.splitlines() if "= host.video_memory() else" in row)
-    read = arg.replace("host.video_memory()", "Some(reading)").replace("else { return }", "else { unreachable!() }")
+    arg = re.search(r"let Some\([^\n]+\) = host\.video_memory\(\) else \{\s*return;?\s*\};", tick)[0]
+    read = arg.replace("host.video_memory()", "Some(reading)").replace("return", "unreachable!()")
+    trim = re.search(r"let park_trim\s*=\s*[^;]+;", pool)[0]
     call = line(tick, "let (mut park_need, promote_room) = ")
     definitions = [function(pool, s) for s in ("pub(crate) fn park_target_with(", "pub(crate) fn park_card_target(",
                                                "pub(crate) fn park_target_less_kept(", "pub(crate) fn card_over(")]
@@ -34,7 +36,7 @@ def harness(pool, worker):
               "use std::sync::atomic::{AtomicU64, Ordering};", *globals_, *definitions,
               "fn park_on() -> bool { true }",
               "pub fn previous_draw(budget: u64) {", previous, "}",
-              "pub fn trims(memory: Option<[u64; 4]>) -> bool {", line(pool, "let park_trim = "), "park_trim }", "}",
+              "pub fn trims(memory: Option<[u64; 4]>) -> bool {", trim, "park_trim }", "}",
               line(worker, "const MOVE_MOST:"), line(worker, "const BAND:"), function(worker, "fn plan(")]
     if "fn plan_from_sample(" in worker:
         layers.append(function(worker, "fn plan_from_sample("))

@@ -903,7 +903,16 @@ mod tests {
 
     #[test]
     fn byte_deltas_round_trip_at_sub_page_sizes_and_across_a_megabyte() {
-        for bytes in [1, 4096, 49_999, 65_536, 100_000, 999_999, 1_000_000, u64::MAX] {
+        for bytes in [
+            1,
+            4096,
+            49_999,
+            65_536,
+            100_000,
+            999_999,
+            1_000_000,
+            u64::MAX,
+        ] {
             let mut row = Row::EMPTY;
             row.set(C::CopiesMb, bytes);
             let mut line = String::new();

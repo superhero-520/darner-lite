@@ -971,7 +971,12 @@ fn sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders() {
 
     let mut validator =
         validator::Validator::load(validator::Validator::default_path().as_deref()).ok();
-    let mut lower_ps = |words: &[u32], db_shader_control: u32, outputs: Vec<SigElement>, marks: bool, pixel_mask: bool, with_uav: bool| {
+    let mut lower_ps = |words: &[u32],
+                        db_shader_control: u32,
+                        outputs: Vec<SigElement>,
+                        marks: bool,
+                        pixel_mask: bool,
+                        with_uav: bool| {
         let mut used = vec![UsedResource {
             kind: ResourceType::Srv,
             root: RootType::Table,

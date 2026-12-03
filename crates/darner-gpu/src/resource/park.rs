@@ -174,7 +174,9 @@ fn tick() {
         return;
     }
     st.next_ms = now_ms + EVERY_MS;
-    let Some(memory) = host.video_memory() else { return };
+    let Some(memory) = host.video_memory() else {
+        return;
+    };
     let pending = st.pending.iter().map(|&(_, b)| b).sum();
     let (mut park_need, promote_room) = plan_from_sample(memory, pending);
     if !crate::pool::park_shared_room() {
@@ -415,9 +417,16 @@ mod tests {
             let target = crate::pool::park_card_target(budget);
             // Compute expected values using the configured target so this
             // also covers a caller's explicit fixed target or budget cap.
-            for used in [target.saturating_add(MIB), target, target.saturating_sub(BAND + MIB)] {
+            for used in [
+                target.saturating_add(MIB),
+                target,
+                target.saturating_sub(BAND + MIB),
+            ] {
                 let expected = plan(used, target, 0);
-                assert_eq!(plan_from_sample([budget, used, 8 << 30, 1 << 30], 0), expected);
+                assert_eq!(
+                    plan_from_sample([budget, used, 8 << 30, 1 << 30], 0),
+                    expected
+                );
                 assert_eq!(plan_from_sample([budget, used, 0, 0], 0), expected);
             }
         }

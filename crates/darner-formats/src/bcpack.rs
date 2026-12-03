@@ -2821,7 +2821,9 @@ mod tests {
     }
 
     pub(super) fn external_table_path() -> std::path::PathBuf {
-        std::env::var_os("DARNER_BCPACK_TABLES").expect("set DARNER_BCPACK_TABLES").into()
+        std::env::var_os("DARNER_BCPACK_TABLES")
+            .expect("set DARNER_BCPACK_TABLES")
+            .into()
     }
 
     fn external_table_bytes() -> Vec<u8> {
@@ -3494,7 +3496,11 @@ mod tests {
         let raw = tables();
         let synth = Tables::parse(&raw).unwrap();
         let synth_ref = ref_oracle::RefTables::parse(&raw).unwrap();
-        check_strip_boundaries(&synth, &synth_ref, &[("synthetic", false), ("synthetic-multi", true)]);
+        check_strip_boundaries(
+            &synth,
+            &synth_ref,
+            &[("synthetic", false), ("synthetic-multi", true)],
+        );
     }
 
     fn check_strip_boundaries(t: &Tables, rt: &ref_oracle::RefTables, streams: &[(&str, bool)]) {
@@ -3708,8 +3714,7 @@ mod tests {
             (7, &BC7_WIDTHS[..], 2, 16),
         ] {
             let blocks = 300usize;
-            let recs =
-                valid_records_for(bc, t, blocks, 0x7777_1111_2222_3333 ^ u64::from(bc));
+            let recs = valid_records_for(bc, t, blocks, 0x7777_1111_2222_3333 ^ u64::from(bc));
             let src = stream_multi_fragment(rt, widths, per, &recs, 100);
             for cut in [0, 1, 7, 8, 9, src.len() / 3, src.len() / 2, src.len() - 1] {
                 let mut got = vec![0u8; blocks * block_bytes];
