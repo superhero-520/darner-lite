@@ -1761,12 +1761,12 @@ pub(crate) fn made_host() -> Option<&'static Host> {
     HOST.get()?.as_ref()
 }
 
-/// Capture the budgets at the failing reset; an earlier periodic sample may
+/// Capture the budgets at the failing operation; an earlier periodic sample may
 /// describe a different frame. The original error survives unavailable counters.
-fn reset_error(part: &str, error: &windows::core::Error) -> String {
+fn command_error(operation: &str, error: &windows::core::Error) -> String {
     use std::fmt::Write;
 
-    let mut text = format!("a host command {part} did not reset ({error})");
+    let mut text = format!("{operation} ({error})");
     if error.code() == windows::Win32::Foundation::E_OUTOFMEMORY {
         if let Some(m) = crate::residency::memory_status() {
             let _ = write!(
@@ -1780,6 +1780,22 @@ fn reset_error(part: &str, error: &windows::core::Error) -> String {
                 local[1] >> 20, local[0] >> 20, shared[1] >> 20, shared[0] >> 20
             );
         }
+    }
+    text
+}
+
+/// Close reports errors encountered while recording. Keep the operation’s own
+/// HRESULT separate from the device removal reason that `fail` obtains.
+fn list_close_error(error: &windows::core::Error) -> String {
+    use windows::Win32::Foundation::{E_INVALIDARG, E_OUTOFMEMORY};
+    use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_REMOVED};
+    let mut text = command_error("a host command list did not close", error);
+    match error.code() {
+        E_INVALIDARG => text.push_str(" [E_INVALIDARG]"),
+        E_OUTOFMEMORY => text.push_str(" [E_OUTOFMEMORY]"),
+        DXGI_ERROR_DEVICE_REMOVED => text.push_str(" [DXGI_ERROR_DEVICE_REMOVED]"),
+        DXGI_ERROR_DEVICE_HUNG => text.push_str(" [DXGI_ERROR_DEVICE_HUNG]"),
+        _ => {}
     }
     text
 }
@@ -2603,11 +2619,32 @@ mod tests {
     fn reset_error_preserves_the_operation_and_hresult() {
         use windows::Win32::Foundation::{E_INVALIDARG, E_OUTOFMEMORY};
         use windows::core::Error;
-        let oom = reset_error("allocator", &Error::from_hresult(E_OUTOFMEMORY));
+        let oom = command_error("a host command allocator did not reset", &Error::from_hresult(E_OUTOFMEMORY));
         assert!(oom.starts_with("a host command allocator did not reset"));
         assert!(oom.contains("0x8007000E"));
         let invalid = Error::from_hresult(E_INVALIDARG);
-        assert_eq!(reset_error("list", &invalid), format!("a host command list did not reset ({invalid})"));
+        assert_eq!(command_error("a host command list did not reset", &invalid), format!("a host command list did not reset ({invalid})"));
+    }
+
+    #[test]
+    fn list_close_reports_the_returned_hresult_without_guessing_the_cause() {
+        use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG, E_OUTOFMEMORY};
+        use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_REMOVED};
+        use windows::core::Error;
+
+        for (code, class) in [
+            (E_INVALIDARG, "E_INVALIDARG"),
+            (DXGI_ERROR_DEVICE_REMOVED, "DXGI_ERROR_DEVICE_REMOVED"),
+            (DXGI_ERROR_DEVICE_HUNG, "DXGI_ERROR_DEVICE_HUNG"),
+            (E_OUTOFMEMORY, "E_OUTOFMEMORY"),
+        ] {
+            let error = Error::from_hresult(code);
+            let text = list_close_error(&error);
+            assert!(text.contains(&error.to_string()) && text.contains(class), "{text}");
+            assert!(!text.contains("the PC ran out of memory"), "{text}");
+        }
+        let unknown = Error::from_hresult(E_FAIL);
+        assert_eq!(list_close_error(&unknown), format!("a host command list did not close ({unknown})"));
     }
 
     #[test]
@@ -2619,7 +2656,7 @@ mod tests {
         let n = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
         eprintln!("D3D12 adapter: {}", String::from_utf16_lossy(&desc.Description[..n]));
         let error = windows::core::Error::from_hresult(windows::Win32::Foundation::E_OUTOFMEMORY);
-        let report = reset_error("list", &error);
+        let report = command_error("a host command list did not reset", &error);
         eprintln!("{report}");
         for field in ["available RAM ", "available commit ", "DXGI usage/budget: local ", "non-local "] {
             assert!(report.contains(field), "{report}");
@@ -12713,21 +12750,13 @@ impl HostList {
         if let Err(e) = closed
             && !self.close_empty_after_failure(&e)
         {
-            if e.code() == windows::Win32::Foundation::E_OUTOFMEMORY {
-                fail(format_args!(
-                    "a host command list did not close ({e}): the PC ran out of memory (lower TEXTURE QUALITY in F1, close other programs, or make the page file larger)"
-                ));
-            }
-            fail(format_args!(
-                "a host command list did not close ({e}): a command recorded into it was invalid"
-            ));
+            fail(format_args!("{}", list_close_error(&e)));
         }
     }
 
-    /// A list D3D12 refused to close (one invalid command in it: 0x80070057,
-    /// issues 4032 4035 4047 4081 3822 3987) ended the run. It was never
-    /// submitted, so it is reset with its own allocator and closed empty: its
-    /// work is left out of this one submission and the game goes on.
+    /// Attempt to close the unsubmitted list empty. A genuine D3D12 Close
+    /// failure persists on Reset. Fault injection after a successful Close
+    /// can exercise the recovery path that drops work from this submission.
     /// `DARNER_CLOSE_RECOVER=0` ends the run as before; so does a run that
     /// has had 1000 such lists, or a list that does not close empty either.
     fn close_empty_after_failure(&self, e: &windows::core::Error) -> bool {
@@ -12745,14 +12774,14 @@ impl HostList {
         let empty = unsafe { self.list.Reset(&allocator.0, None).and_then(|()| self.list.Close()) };
         drop(allocator);
         if let Err(again) = empty {
-            tracing::error!(error = %again, "a host command list that did not close could not be closed empty either");
+            tracing::error!(close_error = %e, error = %again, "a host command list that did not close could not be closed empty either");
             return false;
         }
         if n <= 20 || n.is_power_of_two() {
             tracing::error!(
                 error = %e,
                 lists_so_far = n,
-                "a host command list did not close: a command recorded into it was invalid; its work is left out of this submission and the game goes on (DARNER_CLOSE_RECOVER=0 ends the run instead)"
+                "a host command list did not close; its work is left out of this submission and the game goes on (DARNER_CLOSE_RECOVER=0 ends the run instead)"
             );
         }
         true
@@ -12988,11 +13017,11 @@ impl HostList {
             // SAFETY: the list is not executing; a fresh allocator is new
             // and empty.
             if !fresh && let Err(e) = unsafe { allocator.Reset() } {
-                fail(format_args!("{}", reset_error("allocator", &e)));
+                fail(format_args!("{}", command_error("a host command allocator did not reset", &e)));
             }
             // SAFETY: the list is not executing and its allocator is ready.
             if let Err(e) = unsafe { self.list.Reset(&*allocator, None) } {
-                fail(format_args!("{}", reset_error("list", &e)));
+                fail(format_args!("{}", command_error("a host command list did not reset", &e)));
             }
         }
         // The list is open and empty. One left open was begun when it was reset
