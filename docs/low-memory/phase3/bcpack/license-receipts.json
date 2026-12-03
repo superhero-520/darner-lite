@@ -1,0 +1,33 @@
+[
+  {
+    "repo": "microsoft/silicon-rans",
+    "ref": "2f6827d",
+    "path": "LICENSE",
+    "blob": "9e841e7a26e4eb057b24511e7b92d42b257a80e5",
+    "spdx_at_revision": "MIT",
+    "url": "https://github.com/microsoft/silicon-rans/blob/2f6827d/LICENSE"
+  },
+  {
+    "repo": "R0Y00/Xbox2Windows",
+    "ref": "d049001ab9a906588f47868277b77e9a00e27053",
+    "path": "LICENSE",
+    "blob": "3bb92612ef50d86cfcfa706f061a889c72641d99",
+    "spdx_at_revision": "MIT",
+    "url": "https://github.com/R0Y00/Xbox2Windows/blob/d049001ab9a906588f47868277b77e9a00e27053/LICENSE"
+  },
+  {
+    "repo": "ProjectLeonida/mandy",
+    "ref": "cb947eac0d1b46ac8a5938d06a17fe7bd95cfe12",
+    "path": "LICENSE",
+    "blob": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
+    "spdx_at_revision": "GPL-3.0",
+    "url": "https://github.com/ProjectLeonida/mandy/blob/cb947eac0d1b46ac8a5938d06a17fe7bd95cfe12/LICENSE",
+    "workspace_manifest": {
+      "url": "https://github.com/ProjectLeonida/mandy/blob/cb947eac0d1b46ac8a5938d06a17fe7bd95cfe12/d3d12/Cargo.toml",
+      "blob": "3ed0915593ef8802e15fec05a81ba5150dd642cc",
+      "declarations": [
+        "license = \"GPL-3.0-or-later\""
+      ]
+    }
+  }
+]

@@ -1,0 +1,15 @@
+{
+  "sha": "dfe78e0046fb9ecc0e8c0916a2b08f31b0e39316",
+  "run_id": "47047139874",
+  "runner": "20261123.376.1",
+  "status": "passed",
+  "exit": 0,
+  "log": [
+    "debug_layer=enabled",
+    "software_adapter vendor=1414 device=008c",
+    "PASS direct and compute old recording resubmission; immutable old/empty/new directory readbacks",
+    "PASS delayed compute flight and three independently gated publication readbacks; one 64 KiB payload slot",
+    "PASS stale-directory negative control returned B for logical A",
+    "RESULT passed"
+  ]
+}

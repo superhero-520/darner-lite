@@ -1,0 +1,10 @@
+{
+  "run_id": 47047139874,
+  "sha": "dfe78e0046fb9ecc0e8c0916a2b08f31b0e39316",
+  "artifact_id": 15691561192,
+  "archive_sha256": "8cb380f2f8786074ba30e290242231ee059490e514fa37b494de512d3626ea1b",
+  "archive_bytes": 507,
+  "members": [
+    "rt-slot-result.json"
+  ]
+}

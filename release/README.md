@@ -47,3 +47,18 @@ The synthetic dry run exercises the verifier with a temporary Git repository, ZI
 ```sh
 python scripts/tests/test_promotion.py
 ```
+
+## Standalone measurement tools
+
+An R9000P tools release ships the measurement scripts and license only. Package
+from the single main branch using `python release/tools/pack_tools.py NEW.zip`.
+The Windows build-kit job exercises the extracted ZIP in Windows PowerShell 5.1
+and PowerShell 7. Compare the locally reproduced digest with the Windows
+artifact. The downloadable scripts and instructions must be byte-identical to
+the reviewed inputs.
+
+A tools release tag identifies a separate source-only commit whose entire tree
+contains the enumerated kit files and the packer. Check that it has no parents,
+verify both GitHub-generated source archives and retain the artifact and Release
+checksums. This gate is specific to the independent tools. The emulator still
+requires the complete approvals above.

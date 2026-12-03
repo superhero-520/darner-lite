@@ -1,0 +1,39 @@
+{
+  "id": 47047139874,
+  "head_sha": "dfe78e0046fb9ecc0e8c0916a2b08f31b0e39316",
+  "head_branch": "experiment/rt-native-phase3",
+  "run_attempt": 1,
+  "status": "completed",
+  "conclusion": "success",
+  "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47047139874",
+  "jobs": [
+    {
+      "id": 144049605445,
+      "name": "protocol",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47047139874/job/144049605445",
+      "started_at": "2026-12-03T06:03:33Z",
+      "completed_at": "2026-12-03T06:03:53Z"
+    },
+    {
+      "id": 144049605739,
+      "name": "fixture",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/superhero-520/darner-lite/actions/runs/47047139874/job/144049605739",
+      "started_at": "2026-12-03T06:03:34Z",
+      "completed_at": "2026-12-03T06:04:00Z"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15691561192,
+      "name": "rt-slot-warp-dfe78e0046fb9ecc0e8c0916a2b08f31b0e39316",
+      "digest": "sha256:8cb380f2f8786074ba30e290242231ee059490e514fa37b494de512d3626ea1b",
+      "size_in_bytes": 507,
+      "expired": false,
+      "expires_at": "2027-01-02T06:03:55Z"
+    }
+  ]
+}
