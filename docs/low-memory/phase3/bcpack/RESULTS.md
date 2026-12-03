@@ -1,3 +1,5 @@
+> Historical experiment superseded by the upstream-compatible build. Current main uses the original Darner decoder and embeds the original table on its native build runner. See [current behavior](../../../bcpack.md).
+
 # External BCPack tables · source and validation
 
 The experiment starts at `e01f9e8ede2af9ab919cd236242cb1a65acfa8b9`. Source changes are `8b5e6c5337c43c5b3f3da4b0160bd47878476c64` (runtime loader and table-free compilation), `13b007834f3e640c274ae2258443d46a91cd98ed` (asset policy) and `d4d0e5b33aca0c82007698a6409a20d48afa4fef` (production loader in oracle tests). The historical baseline embedded a 77,982-byte common table. Software DirectStorage requests now read the caller-selected `DARNER_BCPACK_TABLES` path on the first BCPack request. A missing setting returns E_NOTIMPL. An invalid length or BLAKE3 digest returns HRESULT_FROM_WIN32(ERROR_INVALID_DATA). OS file errors retain their Win32 code. One initialization serves concurrent requests and caches success or failure until process exit. Uncompressed and zlib-only requests continue to work without the file.
