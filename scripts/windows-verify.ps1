@@ -26,7 +26,7 @@ $report = [ordered]@{ role = $env:VERIFY_ROLE; sha = $sha; stage = $Stage; check
 $logPrefix = Join-Path $env:RUNNER_TEMP "darner-verify-$Stage"
 function Invoke-Check {
     param([string]$Name, [string]$Program, [string[]]$Arguments, [int]$Minutes = 45, [switch]$ExactTest)
-    # All arguments are fixed single tokens. Pass the executable path separately.
+    # Fixed arguments; the Workspace stage quotes its runner config path for Start-Process.
     $stdout = "$logPrefix.$($checks.Count).stdout"
     $stderr = "$logPrefix.$($checks.Count).stderr"
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -60,6 +60,9 @@ function Invoke-Check {
         # Only publish Rust test identifiers and numeric summaries from libtest.
         $item.failedTests = @(Select-String -LiteralPath $stdout -Pattern '^test ([A-Za-z0-9_:]+) \.\.\. FAILED$' |
             ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+        $item.executables = @(Get-ChildItem -LiteralPath $env:DARNER_CI_TEST_OUTCOMES -Filter '*.json' -File |
+            ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json } | Sort-Object binary)
+        if ($state -eq 'passed' -and !$item.executables.Count) { $item.status = 'missing-runner-evidence' }
         $item.testGroups = @(Select-String -LiteralPath $stdout -Pattern '^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;' |
             ForEach-Object { $g = $_.Matches[0].Groups; @{ passed = [int]$g[2].Value; failed = [int]$g[3].Value; ignored = [int]$g[4].Value } })
         $item.failedTargets = @(Select-String -LiteralPath $stderr -Pattern '^\s*`(-p [a-z0-9-]+ --(?:lib|(?:bin|test|doc) [a-z0-9_-]+))`$' |
@@ -118,10 +121,22 @@ try {
         Clippy { Invoke-Check clippy cargo @('clippy','--target',$target,'--workspace','--all-targets','--locked','--','-D','warnings') }
         ClippyAll { Invoke-Check clippy-all cargo @('clippy','--target',$target,'--workspace','--all-targets','--all-features','--locked','--','-D','warnings') }
         Format { Invoke-Check fmt cargo @('fmt','--all','--','--check') }
-        Workspace { Invoke-Check workspace cargo @('test','--target',$target,'--workspace','--locked','--no-fail-fast') -Minutes 60 }
+        Workspace {
+            $env:DARNER_CI_TEST_OUTCOMES = Join-Path $env:RUNNER_TEMP ("darner-test-{0}" -f [guid]::NewGuid())
+            $null = New-Item -ItemType Directory -Path $env:DARNER_CI_TEST_OUTCOMES
+            $cfg = Join-Path $env:RUNNER_TEMP 'darner-test-runner.toml'
+            $runner = (Join-Path $PSScriptRoot 'windows-test-runner.ps1').Replace('\', '/')
+            $runnerString = ConvertTo-Json -InputObject $runner -Compress
+            @"
+[target.x86_64-pc-windows-msvc]
+runner = ["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-File", $runnerString]
+"@ | Set-Content -Encoding utf8 -LiteralPath $cfg
+            Invoke-Check workspace cargo @('--config', ('"' + $cfg + '"'), 'test', '--target', $target,
+                '--workspace', '--locked', '--no-fail-fast') -Minutes 90
+        }
     }
 } finally {
     $report | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 -LiteralPath (Join-Path $evidenceDir "$Stage.json")
 }
 if ($checks.status -contains 'format-differences') { Write-Warning 'Rustfmt differences recorded in Format.json' }
-if (@($checks | Where-Object { $_.status -notin @('passed','format-differences') }).Count) { throw "$Stage gate did not pass" }
+if (@($checks | Where-Object { $_.status -ne 'passed' }).Count) { throw "$Stage gate did not pass" }

@@ -21,6 +21,9 @@ def read_evidence(root, role, sha):
 
 
 def outcome(report):
+    if report["stage"] == "Format" and report["checks"]:
+        check = report["checks"][0]
+        return f"{check['status']} (exit {check['exitCode']}, {check['formatDiffs']} diff sections)"
     return ", ".join(dict.fromkeys(check["status"] for check in report["checks"])) or "not recorded"
 
 
