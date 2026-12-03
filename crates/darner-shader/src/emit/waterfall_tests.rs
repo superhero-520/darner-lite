@@ -1161,7 +1161,12 @@ fn sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders() {
     assert!(!lower_ps(&opaque, EARLY_Z, vec![target.clone()], true, true, false).1);
 
     // 5. PS exporting SV_Depth: must NOT force Early-Z.
-    assert!(!lower_ps(&opaque, EARLY_Z, vec![target.clone(), depth_out], true, false, false).1);
+    let mut depth = ps_preamble();
+    depth.extend_from_slice(&sample_lz(4, 8));
+    depth.extend([0xF800_0081, 4]); // exp mrtz v4, off, off, off
+    depth.extend_from_slice(&exp_mrt0_done);
+    depth.push(0xBF81_0000);
+    assert!(!lower_ps(&depth, EARLY_Z, vec![target.clone(), depth_out], true, false, false).1);
 
     // 6. PS with a real discard branch (LaneExit::End without done export): must NOT force Early-Z.
     let mut discarding = ps_preamble();
