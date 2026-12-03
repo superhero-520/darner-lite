@@ -741,11 +741,13 @@ impl<B: Clone> Pool<B> {
     }
 
     /// Whether a block is to be made ahead: fewer are empty (or being made)
-    /// than are wanted.
+    /// than this pool will keep. Parked textures use the card's ripeness
+    /// rules, but their shared-memory pool can have a lower spare limit.
     fn short_ahead(&self, now: u64, ripe: Ripe) -> bool {
-        ripe.ahead > 0
+        let target = ripe.ahead.min(self.spare);
+        target > 0
             && self.may_grow(now)
-            && self.blocks.iter().flatten().filter(|b| b.free.whole(b.size)).count() + self.making_ahead < ripe.ahead
+            && self.blocks.iter().flatten().filter(|b| b.free.whole(b.size)).count() + self.making_ahead < target
     }
 
     /// The piece cut at `start` of block `i`, its memory, and whether it was
@@ -3812,13 +3814,47 @@ mod tests {
         assert!(!reused);
     }
 
+    #[test]
+    fn parked_pool_only_makes_ahead_the_empty_blocks_it_will_keep() {
+        static LIMIT: AtomicUsize = AtomicUsize::new(PARK_SPARE);
+        static POOL: Mutex<Pool<u64>> = Mutex::new(Pool::with_budget(PARK_SPARE, &LIMIT));
+        let made = std::cell::Cell::new(0);
+        let make = || {
+            made.set(made.get() + 1);
+            Some(made.get())
+        };
+        let ripe = || Ripe { started: 1, finished: 1, ahead: PARK_AHEAD };
+        let take = |size| take_from(&POOL, size, 1, ripe, make).unwrap().1;
+        assert_eq!(take(4096), 1);
+        assert_eq!(made.get(), 2, "one live block and one made ahead");
+
+        let limit = park_spares(true, false, false, true);
+        LIMIT.store(limit, Ordering::Relaxed);
+        assert_eq!(lock(&POOL).reclaim(0, limit, true), [2]);
+        // The shared-memory reserve permits growth on demand, but the
+        // host-pressure sweep wants no empty parked blocks. Between
+        // successive sweeps each request fits in the same live block.
+        for _ in 0..8 {
+            assert_eq!(take(4096), 1);
+            lock(&POOL).reclaim(0, limit, true);
+        }
+        assert_eq!(made.get(), 2, "no speculative allocations during pressure");
+        // A whole block is still poolable with the card's ripeness rules.
+        assert_eq!(take(BLOCK), 3);
+        assert_eq!(made.get(), 3);
+        LIMIT.store(PARK_SPARE, Ordering::Relaxed);
+        assert_eq!(take(4096), 1);
+        assert_eq!(made.get(), 4, "one spare made again on recovery");
+    }
+
     /// A block is made with the pool's lock let go (making one waits for
     /// residency, up to a second near the card's budget), it is marked with
     /// the submissions begun after its making, and a block made ahead is
     /// counted off again whether it was made or not.
     #[test]
     fn blocks_are_made_with_the_pool_let_go() {
-        static POOL: Mutex<Pool<u64>> = Mutex::new(Pool::new(SPARE_KEPT));
+        static LIMIT: AtomicUsize = AtomicUsize::new(SPARE_KEPT);
+        static POOL: Mutex<Pool<u64>> = Mutex::new(Pool::with_budget(SPARE_KEPT, &LIMIT));
         let made = std::cell::Cell::new(0u64);
         let make = || {
             assert!(POOL.try_lock().is_ok(), "a block was made with the pool's lock held");
@@ -3855,7 +3891,8 @@ mod tests {
 
     #[test]
     fn pieces_come_from_blocks_older_than_the_lists_that_run() {
-        let mut pool: Pool<u64> = Pool::new(SPARE_KEPT);
+        static LIMIT: AtomicUsize = AtomicUsize::new(SPARE_KEPT);
+        let mut pool: Pool<u64> = Pool::with_budget(SPARE_KEPT, &LIMIT);
         let made = std::cell::Cell::new(0);
         let make = || {
             made.set(made.get() + 1);
