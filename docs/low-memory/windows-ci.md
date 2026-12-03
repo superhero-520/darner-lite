@@ -20,7 +20,7 @@ Rustfmt runs as a separate gate and formatting differences fail the job. On Rust
 
 `build-manifest-ROLE-SHA` makes the source and Release reports downloadable as soon as the build step finishes. The other gates continue independently.
 
-`verification-ROLE-SHA` contains UTF-8 JSON summaries recording the checked-out SHA, runner and tool versions, dependency lock hash, per-step exit codes, durations and the SHA-256/size of the locally built executable. GPU-dependent tests can skip, fail or time out on hosted runners. The A/B summary compares reported environments, statuses and observed failure names. Use the [hardware capture workflow](HANDOFF.md) for FPS, WDDM pressure and image validation.
+`verification-ROLE-SHA` contains UTF-8 JSON summaries recording the checked-out SHA, runner and tool versions, dependency lock hash, per-step exit codes, durations and the SHA-256/size of the locally built executable. GPU-dependent tests can skip, fail or time out on hosted runners. The A/B summary compares reported environments, statuses and observed failure names. Use the [hardware capture workflow](hardware-comparison.md) for FPS, WDDM pressure and image validation.
 
 Executables built from those existing revisions contain the BCPack tables described in the [asset policy](../asset-policy.md). The CI artifact paths are an explicit allowlist of summary files. Release outputs, raw test logs, caches and object files stay in the job's temporary directories. Build from the selected source revision on an authorized machine to run gameplay captures.
 

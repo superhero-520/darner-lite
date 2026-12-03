@@ -191,7 +191,7 @@ jobs:
           Executable size $($report.bytes) bytes
           Build $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID
 
-          Native Windows Release build and version/help checks passed. The same source passed focused core regressions, including all 1,076 upstream BCPack golden cases, in [run 47051589555](https://github.com/$env:GH_REPO/actions/runs/47051589555). That earlier run was cancelled after core validation at the maintainer's request. The full suite has existing GPU-environment and formatting failures; a complete green workspace result and R9000P hardware performance measurements are outstanding.
+          Native Windows Release build and version/help checks passed. The same source passed focused core regressions, including all 1,076 upstream BCPack golden cases, in [run 47051589555](https://github.com/$env:GH_REPO/actions/runs/47051589555). That earlier run was cancelled after core validation at the maintainer's request. The full suite has existing GPU-environment and formatting failures; a complete green workspace result and performance measurements on Windows PCs with limited GPU and system memory are outstanding.
 
           Published under the repository maintainer's explicit distribution decision to retain the upstream table without seeking an additional grant. Upstream excludes that common table from its project license. The project GPL and the separate rANS/BC2 licenses cover their respective works. The original attribution and third-party terms are retained.
 

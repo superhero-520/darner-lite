@@ -1,6 +1,6 @@
 # Darner 内存架构与第一轮审计
 
-审计基于 CodeFloe 的 `TrustNo1/Darner`。首次取得的 `main` 为 `a5944af`。开发期间上游合入 #187，涉及着色器翻译和一个参与缓存键的设置。五项修复已重放到 `68cb7c85677733919455b75e8c8ea06821ea3177`，独立分支均以该提交为直接父提交。下文文件路径相对 Darner 根目录，除特别说明外指最终基线。构建与模拟结果见 [交接记录](HANDOFF.md)。随后抓取的上游 `962e4b2` 与这五项修改的交互见[上游变更复核](UPSTREAM-DELTA.md)。
+审计基于 CodeFloe 的 `TrustNo1/Darner`。首次取得的 `main` 为 `a5944af`。开发期间上游合入 #187，涉及着色器翻译和一个参与缓存键的设置。五项修复已重放到 `68cb7c85677733919455b75e8c8ea06821ea3177`，独立分支均以该提交为直接父提交。下文文件路径相对 Darner 根目录，除特别说明外指最终基线。构建与模拟结果见 [交接记录](https://github.com/superhero-520/darner-lite/blob/522910165080e2457e2cc7ac0bda90bb7effe056/docs/low-memory/archive/round1/HANDOFF.md)。随后抓取的上游 `962e4b2` 与这五项修改的交互见[上游变更复核](UPSTREAM-DELTA.md)。
 
 ## 资源流向
 

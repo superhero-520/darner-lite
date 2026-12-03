@@ -15,7 +15,7 @@ git diff --binary --full-index --no-ext-diff --no-textconv COMMIT^ COMMIT -- > c
 | [Experiment 01 · RT fault reporting](experiments/01-rt-fault-report.patch) | `84cbca462aaee0f4d58aacc5cabd7a804ec659d4` | `43eaf1418b271a7f21d649ecd478206f94fe8881` |
 | [Experiment 02 · RT ownership model](experiments/02-rt-ownership-model.patch) | `6ab879d165bcb930f33823b7042e424751501c73` | `84cbca462aaee0f4d58aacc5cabd7a804ec659d4` |
 
-The standalone reports [reserve boundary](reports/budget.md), [parking budget](reports/park-budget.md) and [RT ownership](experiments/rt-fault-recovery.md) reproduce the source documents in commits `be80bd3`, `d557a35` and `6ab879d`, respectively. The [transfer audit](reports/transfers.md) and its linked PR drafts reproduce the Markdown of `226453921bc751cd26f373f88107ea3f5823fc86`, from `docs/low-memory/phase2/` in the source checkout. The SHA-256 manifest covers each distributed patch, report, archived and unpacked kit file.
+The standalone reports [reserve boundary](reports/budget.md), [parking budget](../../phase2/park-budget.md) and [RT ownership](experiments/rt-fault-recovery.md) reproduce the source documents in commits `be80bd3`, `d557a35` and `6ab879d`, respectively. The [transfer audit](reports/transfers.md) and its linked PR drafts reproduce the Markdown of `226453921bc751cd26f373f88107ea3f5823fc86`, from `docs/low-memory/phase2/` in the source checkout. The SHA-256 manifest covers each distributed patch, report, archived and unpacked kit file.
 
 ## Verification on the Linux cloud host
 

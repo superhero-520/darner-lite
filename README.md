@@ -2,7 +2,7 @@
 
 # Darner-Lite
 
-**Darner-Lite runs Xbox Series X|S games on Windows PCs and focuses on how the emulator uses limited VRAM and system RAM.** When Windows runs short of commit headroom, v0.1.0 releases idle buffers. It also limits how much shared GPU memory the texture pools can reserve. The target system has an RTX 3060 Laptop GPU with 6 GB VRAM and 16 GB RAM. Frame rates and peak memory use on that system still need measurement.
+**Darner-Lite runs Xbox Series X|S games on Windows PCs, with memory-management fixes for systems with limited VRAM or RAM.** When Windows approaches its commit limit, v0.1.0 releases unused preallocated buffers. It also limits new heap allocations for parked textures according to the shared GPU memory budget.
 
 [Download darner.exe for Windows x64](https://github.com/superhero-520/darner-lite/releases/latest/download/darner.exe) · [v0.1.0 release notes](https://github.com/superhero-520/darner-lite/releases/tag/v0.1.0) · [简体中文](README.zh-CN.md)
 
@@ -12,7 +12,7 @@
 
 | GPU | Frame generation |
 | --- | --- |
-| RTX 20 and 30 series, including RTX 3060 Laptop | AMD FSR 3 at up to 2× with DLSS upscaling enabled. The F1 menu also offers the third-party MFG Unlocker mod. |
+| RTX 20 and 30 series | AMD FSR 3 at up to 2× with DLSS upscaling enabled. The F1 menu also offers the third-party MFG Unlocker mod. |
 | RTX 40 series | Native DLSS frame generation at 2×. |
 | RTX 50 series | DLSS multi frame generation at up to 6×. |
 
@@ -36,7 +36,7 @@ Frame generation uses additional VRAM. To compare two builds, set **FRAME GENERA
 | **F2** | Toggles the frame-rate explainer. It indicates whether GPU work, CPU work or shader compilation appears to be holding up frames. |
 | **F3** | Toggles the stats panel. It shows frame time, GPU time, local VRAM use against the Windows budget, shared GPU memory and remaining system commit headroom. |
 
-**MEMORY → VIDEO MEMORY LIMIT** defaults to **AUTO**, which follows the budget Windows reports for the process. A 6 GB card also serves the desktop and other applications. If memory pressure appears while a browser or recorder is open, try a lower limit and compare VRAM use and frame times in the same scene. Some textures may load later with a lower limit.
+**MEMORY → VIDEO MEMORY LIMIT** defaults to **AUTO**, which follows the budget Windows reports for the process. The desktop and other applications also use VRAM, so this budget can change while a game is running. If memory pressure appears while a browser or recorder is open, try a lower limit and compare VRAM use and frame times in the same scene. Some textures may load later with a lower limit.
 
 ## Settings, caches and saves
 
@@ -61,7 +61,7 @@ F1 saves settings in `%LOCALAPPDATA%\darner\darner-settings.txt`. Paste `%LOCALA
 
 - **Verification.** The Windows x64 Release build and core regression tests passed. The full workspace regression run for this version is incomplete.
 - **Ray-tracing page pool.** When the RT fault page pool fills, it can still reject requests for new pages. Address deduplication fixes repeated scanning. Safe reuse of occupied slots is still open.
-- **16 GB PCs and game compatibility.** Base FPS, P99 frame time, peak memory use and stability across scene changes at 1080p still need measurement on the R9000P. Game compatibility remains limited.
+- **Performance and game compatibility.** Base FPS, P99 frame time, peak memory use and stability across scene changes still need testing on PCs under memory pressure. Game compatibility remains limited.
 
 ## System requirements
 

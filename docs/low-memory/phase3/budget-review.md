@@ -96,4 +96,4 @@ python3 docs/low-memory/phase3/test_ahead_poll.py e01f9e8
 git diff --stat e01f9e8..HEAD
 ```
 
-Recommend the NonLocal accounting fix for enforcing the existing ceiling and the ahead change for removing redundant DXGI calls. They carry no measured R9000P frame-rate or residency improvement. Keep their scopes and the four earlier decision points separate when preparing a release.
+Recommend the NonLocal accounting fix for enforcing the existing ceiling and the ahead change for removing redundant DXGI calls. The synthetic tests establish the budget decisions and query counts. Frame-rate and residency effects still require measurements on hardware. Keep their scopes and the four earlier decision points separate when preparing a release.

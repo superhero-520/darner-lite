@@ -18,4 +18,4 @@
 
 在 `962e4b2` 与 `73c2124` 的实际源码上重跑五类定向探针。危急提交量下的空闲池保留、parked 池额外分配、RT 扫描表重复、Shader 命中的整容器临时分配和定时报告均在新上游重现，五项修复在相同输入下得到与冻结版本一致的结果。另跑的区段/Fence 生命周期压力检查通过，已知的 RT fault 满池问题在两版仍可重现。[完整命令和结果](checks/latest-962e4b2-probes.log)
 
-新集成在独立构建目录通过 Windows MSVC 目标的 `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`。两组 Release、Wine 全工作区的详细对照与线程 CPU 微基准仍以冻结版本报告，复验没有重新采集这三组结果。在 Windows 选择 `Build-Round1.ps1 -Change all-962e4b2` 可构建上述两个新版本。[Clippy 日志](checks/latest-962e4b2-win-clippy.log) · [实机说明](r9000p/README.md)
+新集成在独立构建目录通过 Windows MSVC 目标的 `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`。两组 Release、Wine 全工作区的详细对照与线程 CPU 微基准仍以冻结版本报告，复验没有重新采集这三组结果。在 Windows 选择 `Build-Round1.ps1 -Change all-962e4b2` 可构建上述两个新版本。[Clippy 日志](checks/latest-962e4b2-win-clippy.log) · [实机说明](https://github.com/superhero-520/darner-lite/blob/522910165080e2457e2cc7ac0bda90bb7effe056/docs/low-memory/archive/round1/r9000p/README.md)

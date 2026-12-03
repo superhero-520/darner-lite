@@ -36,4 +36,4 @@ Record the first failure, attempted recovery, any secondary HRESULT, DXGI usage 
 
 Ordinary list recovery currently tries to reset the existing command list and submit it empty. `DARNER_TEST_CLOSE_FAIL` can exercise that policy after an actual *successful* Close. A genuine failed Close has the persistent D3D12 error described above. Replacing an ordinary title list or re-recording its draw work would require preserving every recorded command and its dependencies. This change is confined to the prelude for which the engine already owns a replayable plan, and to reporting ordinary list failures accurately.
 
-[Prelude PR draft](pr/prelude-retry.md) · [Close diagnostic PR draft](pr/command-close.md)
+[Prelude PR draft](https://github.com/superhero-520/darner-lite/blob/522910165080e2457e2cc7ac0bda90bb7effe056/docs/low-memory/archive/phase2/reports/pr/prelude-retry.md) · [Close diagnostic PR draft](https://github.com/superhero-520/darner-lite/blob/522910165080e2457e2cc7ac0bda90bb7effe056/docs/low-memory/archive/phase2/reports/pr/command-close.md)

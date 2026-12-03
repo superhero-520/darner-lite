@@ -1,4 +1,4 @@
-# Prepare independent cache/save state and collect paired R9000P runs. Drive the same route at each prompt.
+# Prepare independent cache/save state and collect paired Windows hardware runs. Drive the same route at each prompt.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Baseline, [Parameter(Mandatory)][string]$Candidate,

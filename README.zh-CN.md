@@ -2,7 +2,7 @@
 
 # Darner-Lite
 
-**Darner-Lite 在 Windows PC 上运行 Xbox Series X|S 游戏，重点改善显存和系统内存紧张时的资源分配。** v0.1.0 会在 Windows 可提交内存不足时释放闲置缓冲，并限制纹理占用的共享 GPU 内存。目标配置是 RTX 3060 Laptop 6 GB、16 GB 内存，实机帧率和峰值内存仍待测量。
+**Darner-Lite 在 Windows PC 上运行 Xbox Series X|S 游戏，针对显存或系统内存有限的设备改进了内存管理。** 当 Windows 接近系统提交上限时，v0.1.0 会释放尚未使用的预分配缓冲。为停泊纹理申请新堆时，也会按共享 GPU 内存预算限制分配。
 
 [下载 darner.exe（Windows x64）](https://github.com/superhero-520/darner-lite/releases/latest/download/darner.exe) · [v0.1.0 发行说明](https://github.com/superhero-520/darner-lite/releases/tag/v0.1.0) · [English](README.md)
 
@@ -12,7 +12,7 @@
 
 | 显卡 | 可用方式 |
 | --- | --- |
-| RTX 20 / 30 系列（含 RTX 3060 Laptop） | 开启 DLSS 超分后可用 AMD FSR 3 插帧，最高 2×。F1 菜单另有第三方 MFG Unlocker 选项。 |
+| RTX 20 / 30 系列 | 开启 DLSS 超分后可用 AMD FSR 3 插帧，最高 2×。F1 菜单另有第三方 MFG Unlocker 选项。 |
 | RTX 40 系列 | 原生 DLSS 插帧支持 2×。 |
 | RTX 50 系列 | DLSS 多帧生成最高支持 6×。 |
 
@@ -36,7 +36,7 @@
 | **F2** | 显示性能提示，帮助判断当前帧主要耗在 GPU、CPU 还是着色器编译。 |
 | **F3** | 打开统计面板，查看帧时间、GPU 耗时、独立显存用量与 Windows 预算、共享 GPU 内存和系统剩余可提交内存。 |
 
-**MEMORY → VIDEO MEMORY LIMIT** 默认为 **AUTO**，按 Windows 当前分给进程的显存预算运行。6 GB 是显卡容量，桌面和其他程序也会使用其中一部分。如果在浏览器或录屏软件同时运行时频繁出现显存压力，可以尝试较低上限，观察同一场景的显存用量与帧时间。上限越低，部分纹理就可能越晚加载。
+**MEMORY → VIDEO MEMORY LIMIT** 默认为 **AUTO**，按 Windows 当前分给进程的显存预算运行。桌面和其他程序也会占用显存，因此这项预算在游戏运行时可能发生变化。如果在浏览器或录屏软件同时运行时频繁出现显存压力，可以尝试较低上限，观察同一场景的显存用量与帧时间。上限越低，部分纹理就可能越晚加载。
 
 ## 设置、缓存与存档
 
@@ -61,7 +61,7 @@ F1 把设置写入 `%LOCALAPPDATA%\darner\darner-settings.txt`。在文件资源
 
 - **验证范围。** Windows x64 Release 构建和核心回归测试已通过。该版本的完整工作区回归尚未完成。
 - **光追页池。** RT fault 页池装满后，新请求的页仍可能无法加入。相同地址去重解决了重复扫描，满池后的安全复用仍待完成。
-- **16 GB 设备与游戏兼容性。** R9000P 在 1080p 下的基础帧率、P99 帧时间、内存峰值以及场景切换稳定性仍待实测。当前游戏兼容范围有限。
+- **性能与游戏兼容性。** 内存压力下的基础帧率、P99 帧时间、内存峰值和场景切换稳定性仍待实机验证。当前游戏兼容范围有限。
 
 ## 运行要求
 
