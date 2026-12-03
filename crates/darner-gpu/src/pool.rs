@@ -1282,7 +1282,8 @@ pub(crate) fn park_shared_headroom(
         && shared_budget > 0
     {
         let keep_free = keep_free_override.unwrap_or_else(|| default_park_shared_keep_free(shared_budget));
-        let cap = shared_budget.saturating_sub(keep_free);
+        // Reserve each block against both limits until the next DXGI reading.
+        let cap = shared_budget.saturating_sub(keep_free).min(pc_shared_limit(shared_budget));
         headroom = headroom.min(cap.saturating_sub(shared_used));
     }
     if let Some(cap) = max_park_bytes {
@@ -1480,6 +1481,10 @@ static PC_SHARED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 /// Parked blocks not made because the PC's memory was nearly used up ([`pc_shared_has_room`]).
 static PARK_REFUSED: AtomicU64 = AtomicU64::new(0);
 
+fn pc_shared_limit(budget: u64) -> u64 {
+    budget / 100 * 85
+}
+
 /// Whether the PC's memory has room for another block of parked textures: under 85 % of the
 /// budget the system gives the memory shared with the card (`used + BLOCK`), and the PC not
 /// about to run out of memory (`critical`). The park had no ceiling: it filled that memory
@@ -1487,7 +1492,7 @@ static PARK_REFUSED: AtomicU64 = AtomicU64::new(0);
 /// command list failed to close with 0x8007000E or the driver stopped (codeberg #19, #32,
 /// #35). A texture refused here waits for room like one the card has none for.
 pub(crate) fn pc_shared_has_room(shared_budget: u64, shared_used: u64, critical: bool) -> bool {
-    !critical && (shared_budget == 0 || shared_used.saturating_add(BLOCK) <= shared_budget / 100 * 85)
+    !critical && (shared_budget == 0 || shared_used.saturating_add(BLOCK) <= pc_shared_limit(shared_budget))
 }
 
 /// A block of the PC's memory for parked textures ([`park_on`]).
@@ -4147,6 +4152,40 @@ mod tests {
             assert!((0..4096).all(|i| *data.add(i) == 0));
             // SAFETY: plain query.
             assert!(host.device.GetDeviceRemovedReason().is_ok());
+        }
+    }
+
+    #[test]
+    fn parked_block_reservations_share_the_nonlocal_ceiling_between_samples() {
+        const GIB: u64 = 1 << 30;
+        let headroom = |local, budget, used, keep, commit, critical| {
+            park_shared_headroom(
+                Some([local, 0, budget, used]), 0, None, keep, Some(8 * GIB), GIB, Some(commit), 2 * GIB, critical,
+            )
+        };
+        assert_eq!(headroom(4 * GIB, 0, 0, None, 8 * GIB, false), 6 * GIB);
+        for local in [4, 6, 8, 16].map(|n| n * GIB) {
+            for (budget, keep) in [(7 * GIB, Some(0)), (32 * GIB, None)] {
+                // The 85% block-creation limit binds before the keep-free reserve.
+                let ceiling = budget / 100 * 85;
+                let used = ceiling - 2 * BLOCK;
+                assert!(pc_shared_has_room(budget, used, false));
+                let grants = AtomicU64::new(headroom(local, budget, used, keep, 8 * GIB, false));
+                let accepted = std::thread::scope(|scope| {
+                    let threads: Vec<_> = (0..8).map(|_| scope.spawn(|| take_headroom(&grants))).collect();
+                    threads.into_iter().map(|worker| usize::from(worker.join().unwrap())).sum::<usize>()
+                });
+                assert_eq!(accepted, 2);
+                assert_eq!(grants.load(Ordering::Relaxed), 0);
+                // A budget drop can close growth immediately; a later recovery admits one block.
+                assert_eq!(headroom(local, budget - GIB, used, keep, 8 * GIB, false), 0);
+                assert_eq!(headroom(local, budget, ceiling - BLOCK, keep, 8 * GIB, false), BLOCK);
+                assert_eq!(headroom(local, budget, used, keep, 2 * GIB + BLOCK - 1, false), BLOCK - 1);
+                assert_eq!(headroom(local, budget, used, keep, 8 * GIB, true), 0);
+            }
+            // A stricter default or a user reserve still wins.
+            assert_eq!(headroom(local, 8 * GIB, 6 * GIB - BLOCK, None, 8 * GIB, false), BLOCK);
+            assert_eq!(headroom(local, 8 * GIB, 5 * GIB - BLOCK, Some(3 * GIB), 8 * GIB, false), BLOCK);
         }
     }
 
