@@ -16,7 +16,7 @@
 
 ## 原生验证与接续开发
 
-GitHub Windows Server 2022 的 A/B 与第二阶段检查按不同 SHA 执行。[冻结 A/B](https://github.com/superhero-520/darner-lite/actions/runs/47031785024) · [第二阶段原生回归](https://github.com/superhero-520/darner-lite/actions/runs/47032323148) · [实机统计脚本的 Windows 测试](https://github.com/superhero-520/darner-lite/actions/runs/47034022134)
+冻结两版的 EXE SHA-256、原生测试目标及失败名对照，以独立证据分支的[原生结果总表](https://github.com/superhero-520/darner-lite/blob/review/phase2/reports/native/RESULTS.md)为准。该表在工件到齐后更新，保留历史 CI 的限时策略差异以及每个二进制的来源。第二阶段四项精准回归和基准工具的两套 PowerShell 测试已在原生 Windows 通过。GitHub Windows Server 2022 的 A/B 与第二阶段检查按不同 SHA 执行。[冻结 A/B](https://github.com/superhero-520/darner-lite/actions/runs/47031785024) · [第二阶段原生回归](https://github.com/superhero-520/darner-lite/actions/runs/47032323148) · [实机统计脚本的 Windows 测试](https://github.com/superhero-520/darner-lite/actions/runs/47034022134)
 
 先测原始冻结对照，复现同机基础帧率和异常场景，再逐项引入第二阶段补丁。预算策略在 7.5–8 GiB 附近会更保守，应对照 Non-Local 用量、重新上传量和 P99。对于 OOM，记录失败操作和首次 HRESULT，另取设备移除原因、系统提交量、Local 及 Non-Local 预算。实机继续使用原画质，特别检查纹理闪烁、黑块、设备丢失和长跑稳定性。已测的决策次数、测试时间均不能换算为真实游戏 FPS。[上游重叠与实机验收](https://github.com/superhero-520/darner-lite/blob/review/phase2/reports/upstream-overlap.md)
 
