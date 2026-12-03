@@ -18601,15 +18601,7 @@ impl Meter {
         #[cfg(feature = "diagnostics")]
         self.each.add(&self.intervals);
         frame_times_line(&mut self.intervals);
-        {
-            // The placement ledger, every 5 seconds (see docs/memory-separation.md).
-            static LAST_PLACEMENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-            let now = crate::host::now_ms();
-            let last = LAST_PLACEMENT.swap(now, Ordering::Relaxed);
-            if now.saturating_sub(last) >= 5_000 {
-                crate::residency::placement_line(host().and_then(Host::video_memory_groups));
-            }
-        }
+        crate::residency::placement_line();
 
         self.report_budget();
         static TRACE_MEMORY: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {

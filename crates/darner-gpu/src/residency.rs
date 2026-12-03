@@ -712,10 +712,22 @@ fn fallback_mib(bytes: u64) -> u64 {
     bytes >> 20
 }
 
+/// The frame meter asks once a second. Only a due report advances the clock,
+/// shared across presenters just like the placement counters.
+fn placement_report_due(last_report: &AtomicU64, now: u64) -> bool {
+    let last = last_report.load(Ordering::Relaxed);
+    now.saturating_sub(last) >= 5_000
+        && last_report.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok()
+}
+
 /// The placement line: what the API reported for the host buffers made since the start, the copies
 /// still living in system memory because no device-local side was available, the direct placements
 /// and graphics heap twin, and the system's DXGI groups to compare with.
-pub(crate) fn placement_line(memory: Option<[[u64; 4]; 2]>) {
+pub(crate) fn placement_line() {
+    static LAST_REPORT: AtomicU64 = AtomicU64::new(0);
+    if !placement_report_due(&LAST_REPORT, crate::host::now_ms()) {
+        return;
+    }
     /// Most useful first.
     const ORDER: [Fallback; FALLBACKS] = [
         Fallback::Budget,
@@ -786,6 +798,7 @@ pub(crate) fn placement_line(memory: Option<[[u64; 4]; 2]>) {
     let (rb_n, rb_mb) = made(HeapClass::Readback);
     let (mv_n, mv_mb) = made(HeapClass::MappedVram);
     let (ot_n, ot_mb) = made(HeapClass::Other);
+    let memory = crate::host::host().and_then(|host| host.video_memory_groups());
     let (local_used, local_budget, shared_used, shared_budget) = match memory {
         Some([[budget, used, ..], [shared_budget, shared_used, ..]]) => {
             (used >> 20, budget >> 20, shared_used >> 20, shared_budget >> 20)
@@ -808,6 +821,19 @@ pub(crate) fn placement_line(memory: Option<[[u64; 4]; 2]>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn regular_frame_reports_do_not_postpone_the_placement_line() {
+        let last = AtomicU64::new(0);
+        let reports: Vec<_> = (1_000..=12_000).step_by(1_000)
+            .filter(|&now| placement_report_due(&last, now))
+            .collect();
+        assert_eq!(reports, [5_000, 10_000]);
+        assert!(placement_report_due(&last, 28_000));
+        assert!(!placement_report_due(&last, 28_000));
+        assert!(!placement_report_due(&last, 32_999));
+        assert!(placement_report_due(&last, 33_000));
+    }
 
     #[test]
     fn only_title_backing_counts_as_direct_placement() {
