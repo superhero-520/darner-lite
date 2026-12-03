@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      publish_v010:
+        description: Publish the maintainer-approved v0.1.0 from pinned source 6379ead
+        type: boolean
+        default: false
       frozen_ab:
         description: Build and compare the pinned first-round revisions
         type: boolean
@@ -20,6 +24,7 @@ concurrency:
 
 jobs:
   verify:
+    if: ${{ !inputs.publish_v010 }}
     name: Windows x64 / ${{ matrix.role }}
     runs-on: windows-2022
     timeout-minutes: 180
@@ -124,3 +129,91 @@ jobs:
           path: ${{ runner.temp }}/verified
       - name: Compare pinned runner configurations and test results
         run: python3 scripts/compare-windows-verification.py "$RUNNER_TEMP/verified" >> "$GITHUB_STEP_SUMMARY"
+
+  publish-v010:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_v010
+    runs-on: windows-2022
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      VERIFIED_SHA: 6379ead785e74feda7a7149dfb14a28084a6d574
+      VERIFY_ROLE: current
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ env.VERIFIED_SHA }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Restore the pinned upstream compile input
+        run: python source/scripts/prepare-upstream-bcpack.py --repo source
+      - name: Build the pinned Windows Release and check version and help
+        run: |
+          & "$env:GITHUB_WORKSPACE/source/scripts/windows-verify.ps1" -Stage Source
+          & "$env:GITHUB_WORKSPACE/source/scripts/windows-verify.ps1" -Stage Release
+      - name: Publish darner.exe and verify the downloaded attachment
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $report = Get-Content -Raw "$env:RUNNER_TEMP/darner-evidence/Release.json" | ConvertFrom-Json
+          if ($report.sha -cne $env:VERIFIED_SHA -or @($report.checks | Where-Object status -ne 'passed').Count -or $report.checks.Count -ne 3) {
+            throw 'Pinned native build and smoke checks must pass'
+          }
+          $exe = "$env:RUNNER_TEMP/darner-target/x86_64-pc-windows-msvc/release/darner.exe"
+          $digest = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          if ($digest -cne $report.sha256 -or (Get-Item $exe).Length -ne $report.bytes) {
+            throw 'Shipping executable differs from its build receipt'
+          }
+          $source = "https://github.com/$env:GH_REPO/blob/$env:VERIFIED_SHA"
+          $notes = @"
+          Darner-Lite v0.1.0 · Windows x64
+
+          Download darner.exe below. Place it beside your legally obtained game's executable and use the normal Darner startup procedure.
+
+          This release includes the verified low-memory changes to idle upload-buffer reclamation, parked-block limits, shared-memory admission, shader cache keys, RT address bookkeeping and command-list labels. It preserves the original upstream BCPack decoder and common table.
+
+          Source commit $env:VERIFIED_SHA
+          Executable SHA-256 $digest
+          Executable size $($report.bytes) bytes
+          Build $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID
+
+          Native Windows Release build and version/help checks passed. The same source passed focused core regressions, including all 1,076 upstream BCPack golden cases, in [run 47051589555](https://github.com/$env:GH_REPO/actions/runs/47051589555). That earlier run was cancelled after core validation at the maintainer's request. The full suite has existing GPU-environment and formatting failures; a complete green workspace result and R9000P hardware performance measurements are outstanding.
+
+          Published under the repository maintainer's explicit distribution decision to retain the upstream table without seeking an additional grant. Upstream excludes that common table from its project license. The project GPL and the separate rANS/BC2 licenses cover their respective works. The original attribution and third-party terms are retained.
+
+          [Project source](https://github.com/$env:GH_REPO/tree/$env:VERIFIED_SHA) · [GPL]($source/LICENSE) · [Credits]($source/CREDITS.md) · [Complete dependency notices]($source/release/compliance/THIRD-PARTY-NOTICES.txt) · [BCPack third-party terms]($source/docs/bcpack-third-party.md)
+
+          Corresponding source is available in the pinned project archive and its preserved Git history. The original compile-time common table is in [the upstream source input](https://github.com/$env:GH_REPO/blob/962e4b2e0fb94bbbd4994ca5b94e342a52ba01fc/crates/darner-formats/src/bcpack-tables.bin). [Locked dependency versions, source checksums and Rust source]($source/release/compliance/windows-inputs.json) identify the remaining build inputs. Each registry package's original source is available from https://static.crates.io/crates/NAME/NAME-VERSION.crate with the listed name, version and checksum.
+          "@
+          $notesFile = "$env:RUNNER_TEMP/v0.1.0-notes.md"
+          Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8
+          gh api "repos/$env:GH_REPO/git/refs" -f ref=refs/tags/v0.1.0 -f "sha=$env:VERIFIED_SHA" > $null
+          if ($LASTEXITCODE) { throw 'Could not create the pinned tag; existing refs were preserved' }
+          gh release create v0.1.0 --verify-tag --target $env:VERIFIED_SHA --title "Darner-Lite v0.1.0" --notes-file $notesFile --draft
+          if ($LASTEXITCODE) { throw 'Release creation failed; existing tags and releases were preserved' }
+          gh release upload v0.1.0 $exe
+          if ($LASTEXITCODE) { throw 'EXE upload failed; release remains a draft' }
+          $assets = gh release view v0.1.0 --json assets | ConvertFrom-Json
+          if ($LASTEXITCODE -or $assets.assets.Count -ne 1 -or $assets.assets[0].name -cne 'darner.exe') {
+            throw 'The draft must contain exactly darner.exe'
+          }
+          $download = "$env:RUNNER_TEMP/release-download"
+          gh release download v0.1.0 --pattern darner.exe --dir $download
+          if ($LASTEXITCODE) { throw 'Could not verify the uploaded EXE' }
+          if ((Get-FileHash "$download/darner.exe" -Algorithm SHA256).Hash -cne $digest) {
+            throw 'Downloaded EXE hash mismatch; release remains a draft'
+          }
+          $tag = gh api "repos/$env:GH_REPO/git/ref/tags/v0.1.0" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $tag.object.type -cne 'commit' -or $tag.object.sha -cne $env:VERIFIED_SHA) {
+            throw 'Release tag must identify the pinned source'
+          }
+          gh release edit v0.1.0 --draft=false --latest
+          if ($LASTEXITCODE) { throw 'Verified draft publication failed' }
+          "Published darner.exe SHA-256 $digest" >> $env:GITHUB_STEP_SUMMARY
