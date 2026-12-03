@@ -1,0 +1,37 @@
+{
+  "role": "local Linux cross-build and Wine smoke test",
+  "sha": "d4d0e5b33aca0c82007698a6409a20d48afa4fef",
+  "git_source_marker": "d4d0e5b3",
+  "profile": "release",
+  "locked": true,
+  "target": "x86_64-pc-windows-msvc",
+  "rustc": "1.98.1 (48a229cea 2026-09-01)",
+  "wine": "10.0 (Debian 10.0~repack-6)",
+  "exe": {
+    "name": "darner.exe",
+    "bytes": 19922432,
+    "sha256": "1abf8ae3c77ff60c2ed5b785b4da41db3e0864494e5d00f397fd3bb1e1ae8fe0",
+    "format": "PE32+ x86-64 Windows console, 7 sections",
+    "complete_canonical_table_matches": 0
+  },
+  "scan_reference": {
+    "bytes": 77982,
+    "sha256": "1f1d4760419202bb5672f0c428ce51e456b5d08fbaec8f371d043fd94e01c36b"
+  },
+  "commands": [
+    {
+      "args": [
+        "--version"
+      ],
+      "exit": 0,
+      "stdout": "darner 0.1.0"
+    },
+    {
+      "args": [
+        "--help"
+      ],
+      "exit": 0,
+      "usage": "Usage: darner.exe <COMMAND>"
+    }
+  ]
+}
