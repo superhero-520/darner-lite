@@ -2820,9 +2820,12 @@ mod tests {
         }
     }
 
-    pub(super) fn external_table_bytes() -> Vec<u8> {
-        let path = std::env::var_os("DARNER_BCPACK_TABLES").expect("set DARNER_BCPACK_TABLES");
-        read_checked(std::path::Path::new(&path)).expect("load the verified external BCPack tables")
+    pub(super) fn external_table_path() -> std::path::PathBuf {
+        std::env::var_os("DARNER_BCPACK_TABLES").expect("set DARNER_BCPACK_TABLES").into()
+    }
+
+    fn external_table_bytes() -> Vec<u8> {
+        read_checked(&external_table_path()).expect("load the verified external BCPack tables")
     }
 
     /// Tables we made: uniform models, identity ranks, a BC7 code per mode,
