@@ -17,3 +17,9 @@ Rustfmt runs as a separate gate and formatting differences fail the job. On Rust
 `verification-ROLE-SHA` contains UTF-8 JSON summaries recording the checked-out SHA, runner and tool versions, dependency lock hash, per-step exit codes, durations and the SHA-256/size of the locally built executable. GPU-dependent tests can skip, fail or time out on hosted runners. The A/B summary compares reported environments, statuses and observed failure names. Use the [hardware capture workflow](HANDOFF.md) for FPS, WDDM pressure and image validation.
 
 Executables built from those existing revisions contain the BCPack tables described in the [asset policy](../asset-policy.md). The CI artifact paths are an explicit allowlist of summary files. Release outputs, raw test logs, caches and object files stay in the job's temporary directories. Build from the selected source revision on an authorized machine to run gameplay captures.
+
+### Second-round review
+
+Use `gh workflow run phase2.yml --ref main -f evidence_commit=<full-review-commit>` to test a commit on this repository's `review/phase2` branch. The runner verifies its ancestry, then applies the engine files from the four numbered patches, in order, to `43eaf1418b271a7f21d649ecd478206f94fe8881`. The reviewed paths are `host.rs`, `pool.rs` and `resource/park.rs` in `darner-gpu`. The experimental RT patch is outside this suite.
+
+The run requires four exact Rust tests, checks the locked Release and both Clippy configurations, and runs the comparison and paired-capture fixture scripts from the workflow revision under PowerShell 7 and Windows PowerShell 5.1. The `phase2-<commit>` JSON summaries identify the base, review and workflow revisions, ordered patch SHA-256 values, resulting Git tree, versions, tests and build hash.

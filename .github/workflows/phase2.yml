@@ -1,0 +1,71 @@
+name: Windows phase two review
+
+on:
+  workflow_dispatch:
+    inputs:
+      evidence_commit:
+        description: Full commit SHA on this repository's review/phase2 branch
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    env:
+      VERIFIED_SHA: 43eaf1418b271a7f21d649ecd478206f94fe8881
+      REVIEW_SHA: ${{ inputs.evidence_commit }}
+      VERIFY_ROLE: phase2
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ env.VERIFIED_SHA }}
+          path: source
+          persist-credentials: false
+      - name: Verify the review commit and apply the four engine patches
+        run: ./driver/scripts/prepare-phase2.ps1
+      - name: Verify source and environment
+        id: source
+        run: ./driver/scripts/windows-verify.ps1 -Stage Source
+      - name: Four exact native regression tests
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: ./driver/scripts/windows-verify.ps1 -Stage ReviewCore
+      - name: Capture tool fixtures in PowerShell 7 and Windows PowerShell 5.1
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: ./driver/scripts/windows-verify.ps1 -Stage Bench
+      - name: Locked Release build, smoke tests and SHA-256
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: ./driver/scripts/windows-verify.ps1 -Stage Release
+      - name: Clippy with default features
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: ./driver/scripts/windows-verify.ps1 -Stage Clippy
+      - name: Clippy with all features
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: ./driver/scripts/windows-verify.ps1 -Stage ClippyAll
+      - name: Upload review summaries
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase2-${{ env.REVIEW_SHA }}
+          path: |
+            ${{ runner.temp }}/darner-evidence/Patches.json
+            ${{ runner.temp }}/darner-evidence/Source.json
+            ${{ runner.temp }}/darner-evidence/ReviewCore.json
+            ${{ runner.temp }}/darner-evidence/Bench.json
+            ${{ runner.temp }}/darner-evidence/Release.json
+            ${{ runner.temp }}/darner-evidence/Clippy.json
+            ${{ runner.temp }}/darner-evidence/ClippyAll.json
+          if-no-files-found: error
+          retention-days: 30

@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Source', 'Release', 'Policy', 'Core', 'Clippy', 'ClippyAll', 'Format', 'Workspace')]
+    [ValidateSet('Source', 'Release', 'Policy', 'Core', 'Clippy', 'ClippyAll', 'Format', 'Workspace', 'ReviewCore', 'Bench')]
     [string]$Stage
 )
 $ErrorActionPreference = 'Stop'
@@ -23,6 +23,15 @@ Set-Location -LiteralPath $sourceDir
 
 $checks = [System.Collections.Generic.List[object]]::new()
 $report = [ordered]@{ role = $env:VERIFY_ROLE; sha = $sha; stage = $Stage; checks = $checks }
+if ($env:VERIFY_ROLE -eq 'phase2') {
+    $tree = git write-tree
+    if ($LASTEXITCODE -or $tree -cne $env:REVIEW_TREE) { throw 'Unexpected phase two source tree' }
+    git diff --quiet
+    if ($LASTEXITCODE) { throw 'Unstaged changes in the reviewed source checkout' }
+    $report.reviewSha = $env:REVIEW_SHA
+    $report.tree = $tree
+    $report.driverSha = $env:GITHUB_SHA
+}
 $logPrefix = Join-Path $env:RUNNER_TEMP "darner-verify-$Stage"
 function Invoke-Check {
     param([string]$Name, [string]$Program, [string[]]$Arguments, [int]$Minutes = 45, [switch]$ExactTest)
@@ -115,6 +124,29 @@ try {
                 $tests = if ($pkg -eq 'darner-gpu') { $gpu } else { $pipeline }
                 foreach ($test in $tests) {
                     Invoke-Check $test cargo @('test', '--target', $target, '-p', $pkg, '--locked', '--lib', $test, '--', '--exact') -ExactTest
+                }
+            }
+        }
+        ReviewCore {
+            foreach ($test in @(
+                'host::planned_budget_tests::a_small_budget_change_cannot_release_the_whole_reserve',
+                'resource::park::tests::each_move_uses_the_budget_from_its_own_sample',
+                'host::spare::prelude_close_oom_replays_once_on_a_fresh_pair',
+                'host::tests::list_close_reports_the_returned_hresult_without_guessing_the_cause'
+            )) {
+                Invoke-Check $test cargo @('test', '--target', $target, '--locked', '-p', 'darner-gpu', '--lib', $test, '--', '--exact') -ExactTest
+            }
+        }
+        Bench {
+            $benchDir = Join-Path $PSScriptRoot '../docs/low-memory'
+            foreach ($shell in @('pwsh', 'powershell')) {
+                $version = & $shell -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()'
+                if ($LASTEXITCODE -or ($shell -eq 'pwsh' -and $version -notmatch '^7\.') -or
+                    ($shell -eq 'powershell' -and $version -notmatch '^5\.1\.')) { throw "Unexpected $shell version" }
+                $report[$shell] = $version
+                foreach ($script in @('Test-Analysis.ps1', 'Test-DarnerPair.ps1')) {
+                    $file = Join-Path $benchDir $script
+                    Invoke-Check "$shell/$script" $shell @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', ('"' + $file + '"'))
                 }
             }
         }
