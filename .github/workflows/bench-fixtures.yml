@@ -1,0 +1,38 @@
+name: Windows benchmark script fixtures
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/low-memory/*.ps1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    name: Windows x64 / ${{ matrix.shell }}
+    runs-on: windows-2022
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [pwsh, powershell]
+    steps:
+      - name: Check out the tested revision
+        id: checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Frame and memory analysis fixtures
+        run: |
+          $PSVersionTable
+          ./docs/low-memory/Test-Analysis.ps1
+      - name: Paired run and report fixtures
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: ./docs/low-memory/Test-DarnerPair.ps1
