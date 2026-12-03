@@ -16,3 +16,29 @@ The script uses five immutable patch commits from the first round. It creates a 
 Review the resulting `git range-diff`, build the Windows target, and run each core regression. Record the upstream SHA, the patches and the results before proposing a fast-forward or reviewed merge to the downstream. Keep experimental RT changes and upstream submissions separate. The script does not push or change the checked-out downstream branch.
 
 On 2026-12-03 the five patches applied to upstream `de8d4200653806ef26af3999f703efc05b0d5b6e`. All five stable patch IDs matched `962e4b2..73c2124`. Replaying onto `73c2124` skipped all five. This tests replay mechanics. The frozen native A/B still uses `68cb7c8` and `48462ce`.
+
+## Public update preflight
+
+The historical five-patch replay creates a **local** worktree with its upstream
+ancestry. As of upstream `8a7ff4c02b9616a2a772b2a1389b94cb1d361390`, that
+ancestry still carries the common BCPack table. Keep such worktrees offline.
+For a public update, start from the downstream's clean **tip**, compare
+upstream changes, and transfer reviewed source changes as individual commits.
+Carry the external table loader, asset policy and release checks forward.
+A merge of an unreviewed upstream history can publish new object IDs even when
+the merge's final tree looks clean. Recheck the upstream policy when updating.
+
+Use an exact published ref from the intended destination. Run from the current
+downstream tooling checkout. For a new parentless branch omit `--published`.
+
+```sh
+git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+python3 -B scripts/check-public-update.py --repo ../candidate --published origin/main HEAD
+python3 -B scripts/tests/test_public_update.py
+```
+
+The check inspects the candidate tree and all newly reachable Git blobs, rejects
+the known full table including embedded copies, requires a fast-forward when a
+base is supplied, and flags recognized new archives for separate inspection.
+It does not grant a license or replace asset/provenance review and the stricter
+binary promotion workflow. A clean tip does not remove the old published history.
