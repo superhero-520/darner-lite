@@ -2,135 +2,79 @@
 
 # Darner-Lite
 
-**Darner-Lite is a low-memory fork of Darner, an emulator for Xbox Series X|S games on Windows PCs.**
-It runs a game's own code natively and emulates the console's system and graphics,
-from files **you** supply. It keeps Darner's features and texture decoding, with
-fixes for memory pressure and unnecessary CPU work.
+**Darner-Lite runs Xbox Series X|S games on Windows PCs and focuses on how the emulator uses limited VRAM and system RAM.** When Windows runs short of commit headroom, v0.1.0 releases idle buffers. It also limits how much shared GPU memory the texture pools can reserve. The target system has an RTX 3060 Laptop GPU with 6 GB VRAM and 16 GB RAM. Frame rates and peak memory use on that system still need measurement.
 
-[Upstream Darner](https://codefloe.com/TrustNo1/Darner) · [简体中文](README.zh-CN.md)
+[Download darner.exe for Windows x64](https://github.com/superhero-520/darner-lite/releases/latest/download/darner.exe) · [v0.1.0 release notes](https://github.com/superhero-520/darner-lite/releases/tag/v0.1.0) · [简体中文](README.zh-CN.md)
 
-> **Legally obtained games only.** You need a game you own, dumped by you from
-> your own console. No game files are included. Darner-Lite is not affiliated
-> with Microsoft, any game's developer or publisher, or NVIDIA. See
-> [docs/asset-policy.md](docs/asset-policy.md).
-
-> **Reporting a problem?** Attach the play log and crash log from the failed
-> run, and say which GPU, Windows version and release you used. The default
-> locations are `%LOCALAPPDATA%\darner\logs\` and
-> `%LOCALAPPDATA%\Darner\data\<title id>\crashes.log`.
-> See [docs/troubleshooting.md](docs/troubleshooting.md).
+> **Bring your own game files.** Use a complete, legally obtained dump from your own console. Darner-Lite is independent of Microsoft, NVIDIA and the game's developers and publishers.
 
 ## Frame generation: what your card supports
 
-| Your card | Frame generation | Limits |
-| --- | --- | --- |
-| GeForce RTX 40 and RTX 50 | DLSS frame generation | 2x on RTX 40; more than 2x needs RTX 50 |
-| GeForce RTX 20 and RTX 30 | AMD FSR 3, or DLSS MFG through the third-party MFG Unlocker | FSR 3 is 2x at most and needs DLSS upscaling; the mod is not made or supported by NVIDIA or this fork |
-| Other cards (no DLSS) | None | This upstream FSR 3 path needs DLSS upscaling |
+| GPU | Frame generation |
+| --- | --- |
+| RTX 20 and 30 series, including RTX 3060 Laptop | AMD FSR 3 at up to 2× with DLSS upscaling enabled. The F1 menu also offers the third-party MFG Unlocker mod. |
+| RTX 40 series | Native DLSS frame generation at 2×. |
+| RTX 50 series | DLSS multi frame generation at up to 6×. |
 
-These are upstream features. See the [upstream feature guide](REFERENCE.md#frame-generation-what-your-card-supports)
-for requirements. The effect of Darner-Lite's changes on base frame rate has
-not yet been measured on the target hardware.
+Frame generation uses additional VRAM. To compare two builds, set **FRAME GENERATION** to **OFF**, keep the scene, resolution and picture settings the same, and read the rendered frame rate and frame time in the F3 panel.
 
 ## Quick start: how to run it
 
-**The easy way: one file, nothing to build**
+1. Download **darner.exe** above. Place it beside `game_scarlett_master.exe` in your complete Xbox Series game dump.
+2. Double-click **darner.exe**. On the first run it may offer to download optional components for DLSS or FSR frame generation from their publishers. On Windows 10 it may also offer Microsoft's D3D12 runtime if the installed version is too old.
+3. If the launcher cannot find the game executable, check that both files are in the same folder. You can also specify the path from PowerShell.
 
-1. Download **darner.exe** from the [latest release](https://github.com/superhero-520/darner-lite/releases/latest).
-2. Put it in your own complete Xbox Series game dump, next to `game_scarlett_master.exe`.
-3. Double-click it. Press **F1** to open settings.
+```powershell
+.\darner.exe play "D:\Games\MyDump\game_scarlett_master.exe"
+```
 
-The first start may offer to download the optional NVIDIA or AMD runtime files
-from their publishers. Settings, saves, caches and logs normally live under
-`%LOCALAPPDATA%\darner`.
+## In-game settings and performance
 
-## The F1 menu: every setting explained
+| Key | What it does |
+| --- | --- |
+| **F1** | Opens settings. Use the arrow keys or mouse to switch pages and change options. Changes are saved automatically. Most apply at the next start. |
+| **F2** | Toggles the frame-rate explainer. It indicates whether GPU work, CPU work or shader compilation appears to be holding up frames. |
+| **F3** | Toggles the stats panel. It shows frame time, GPU time, local VRAM use against the Windows budget, shared GPU memory and remaining system commit headroom. |
 
-Press **F1** while playing. Use the arrow keys and Enter, or the mouse.
-Changes are saved as you make them; most apply at the next start.
-The [full F1 guide](REFERENCE.md#the-f1-menu-every-setting-explained) describes
-each page and setting.
+**MEMORY → VIDEO MEMORY LIMIT** defaults to **AUTO**, which follows the budget Windows reports for the process. A 6 GB card also serves the desktop and other applications. If memory pressure appears while a browser or recorder is open, try a lower limit and compare VRAM use and frame times in the same scene. Some textures may load later with a lower limit.
 
-## Every DARNER_ setting
+## Settings, caches and saves
 
-The [upstream settings reference](REFERENCE.md#every-darner_-setting) lists
-the `DARNER_` options, their defaults and effects. The F1 menu covers the
-settings most players need.
+F1 saves settings in `%LOCALAPPDATA%\darner\darner-settings.txt`. Paste `%LOCALAPPDATA%\darner` into File Explorer to open the default folder. Its `cache` folder holds rebuildable caches, `data` holds game data and saves, and `logs` holds play logs. If you use custom paths, run this command from the EXE folder to see the active `cache_dir` and `data_dir`.
 
-## Built from many projects, and from running every one of them
+```powershell
+.\darner.exe config
+```
 
-Darner-Lite builds on Darner and its foxhound/VIctory ancestry. The original
-contributors and their work remain credited. Version **v0.1.0** is based on
-upstream commit `962e4b2`.
+## What this fork brings in v0.1.0
 
-### What this fork brings
-
-- **Unused buffers held during memory pressure.** Unissued preallocated
-  buffers are now reclaimed when system commit headroom becomes critical.
-- **Parked texture pools allocating too much.** Speculative empty-heap
-  allocation is limited, and concurrent parked-heap allocations share the
-  same NonLocal memory allowance.
-- **Textures moving on inconsistent budget readings.** Parking and reclaiming
-  now use budget and usage from the same sample.
-- **Repeated work in full pools and RT scans.** A full spare GPU-buffer pool
-  skips redundant refill-budget queries. Each RT structure address keeps
-  one scan entry, avoiding duplicate registration and scanning.
-- **Temporary copies and allocations.** Shader-cache keys no longer need a
-  full data copy, and command-list timing labels need fewer temporary strings.
-- **More useful memory and transfer logs.** Small CPU/GPU transfers retain
-  byte precision; memory placement is reported periodically during continuous
-  rendering. Command-list close failures preserve the actual HRESULT.
+| Problem | What changed |
+| --- | --- |
+| Preallocated buffers occupied memory as Windows approached its commit limit | The pool releases spare buffers it has allocated but has yet to hand to the renderer, leaving commit headroom for other allocations. |
+| Threads reserving heaps for parked textures could each spend the same shared memory | The pool limits speculative empty heaps. Between budget samples, each request draws from one NonLocal (shared GPU memory) allowance. In a regression test with room for two 64 MiB blocks, eight concurrent requests received two grants, down from eight. |
+| A change in the VRAM budget could send textures in the wrong direction | Decisions to move textures out of local VRAM or bring them back now use the budget and usage from the same DXGI sample. |
+| Background workers repeated work | A full spare GPU-buffer pool skips budget queries for refills. Each ray-tracing structure address has one scan entry, avoiding duplicate scans. |
+| Shader-cache lookups and timing labels needed temporary allocations | The cache hashes the input slices directly, saving a copy of the entire shader container. Command-list timing labels also use fewer temporary strings. |
+| Logs rounded away small transfers and obscured command-list close failures | Transfer totals retain byte precision, and memory placement is reported periodically during continuous rendering. D3D12 command-list close failures keep the original HRESULT so that out-of-memory and device-removal errors can be distinguished. |
 
 ## Where it stands
 
-The target is PCs with limited VRAM and system RAM, including the RTX 3060
-Laptop 6GB with 16GB RAM. Measurements on that hardware are still pending.
+- **Verification.** The Windows x64 Release build and core regression tests passed. The full workspace regression run for this version is incomplete.
+- **Ray-tracing page pool.** When the RT fault page pool fills, it can still reject requests for new pages. Address deduplication fixes repeated scanning. Safe reuse of occupied slots is still open.
+- **16 GB PCs and game compatibility.** Base FPS, P99 frame time, peak memory use and stability across scene changes at 1080p still need measurement on the R9000P. Game compatibility remains limited.
 
-| | |
-| --- | --- |
-| Windows x64 Release build | Passed |
-| Core regressions | Passed |
-| Full workspace regression run | Incomplete |
-| Base FPS, P99 frame time and peak memory on R9000P | Not yet measured |
+## System requirements
 
-What is known to be wrong:
+Windows 10 or 11 x64, an AVX2-capable CPU, an SSD, and an NVIDIA GeForce RTX card with a recent driver. Both the D3D12 runtime and the driver must support Shader Model 6.6 and directly indexed descriptor heaps. Scenes drawn with mesh shaders also need GPU support for them. The recommended system RAM is 32 GB or more.
 
-- **A full RT fault page pool can still reject new pages.** Safe page reuse
-  is not included in this release.
-- **Low-memory game stability is not established.** The fixes do not confirm
-  that all OOM, device-removal or scene-transition failures are resolved.
-- **Game compatibility is still early.** Upstream rendering and compatibility
-  limitations still apply; the improvements above do not establish support
-  for additional games.
+## Reporting a problem
 
-## How to run it
-
-Use the [prebuilt Windows x64 EXE](https://github.com/superhero-520/darner-lite/releases/latest/download/darner.exe)
-with Windows 10 or 11, an AVX2-capable CPU, an SSD and an NVIDIA GeForce RTX
-card with a recent driver. Direct3D 12 Shader Model 6.6 and directly indexed
-descriptor heaps are required; scenes using mesh shaders also need hardware
-support for them.
-Upstream recommends at least 32GB RAM. Supporting 16GB more reliably is a
-Darner-Lite optimisation target, not a verified minimum requirement.
-
-## How it works, and the findings
-
-- [Release notes](https://github.com/superhero-520/darner-lite/releases): changes and known issues by version.
-- [docs/architecture.md](docs/architecture.md): the runtime and graphics layers.
-- [docs/troubleshooting.md](docs/troubleshooting.md): common errors and log locations.
-- [REFERENCE.md](REFERENCE.md): the retained upstream feature and runtime reference.
+Include the release, Windows version, GPU and VRAM, installed RAM and the step at which the problem occurs. Attach the matching `darner-play-*.log` from `%LOCALAPPDATA%\darner\logs`. For a crash, also attach `data_dir\<title id>\crashes.log` and any `*.crash.log` from that run in the title's `temp` folder.
 
 ## Credits
 
-- **[Darner](https://codefloe.com/TrustNo1/Darner)** by TrustNo1 and its contributors.
-- **[foxhound](https://github.com/readmet3xt-lab/foxhound)** by readmet3xt-lab,
-  **VIctory** by Marvisak, and the projects credited by Darner.
-- All original authors and third-party work are listed in
-  [CREDITS.md](CREDITS.md), the [upstream credits](REFERENCE.md#credits), and
-  [third-party notices](release/compliance/THIRD-PARTY-NOTICES.txt).
+This release builds on Darner commit `962e4b2` by TrustNo1 and the Darner contributors, foxhound by readmet3xt-lab, and VIctory by Marvisak and its contributors. It uses Darner's texture decoder. [Darner project](https://codefloe.com/TrustNo1/Darner) · [Full credits](CREDITS.md)
 
 ## License
 
-GPL-3.0-or-later, as Darner and foxhound. See [LICENSE](LICENSE); the file
-outside that licence is identified in [docs/asset-policy.md](docs/asset-policy.md).
-Third-party components retain their own licences and notices.
+Darner-Lite code is licensed under GPL-3.0-or-later. The BCPack data table falls outside that licence. Third-party components retain their own licences and notices. [Licence](LICENSE) · [Asset policy](docs/asset-policy.md) · [Third-party notices](release/compliance/THIRD-PARTY-NOTICES.txt)
