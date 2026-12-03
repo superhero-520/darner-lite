@@ -32,7 +32,9 @@ function Write-PairSection($mode, $pair, $rows, $failures) {
         return
     }
     $labels = [ordered]@{
-        rendered_fps='Raw rendered FPS'; low1_fps='1% low (FPS)'; low01_fps='0.1% low (FPS)'
+        rendered_fps='Raw rendered FPS'; low1_fps='1% low from P99 (FPS)'; low01_fps='0.1% low from P99.9 (FPS)'
+        slowest1_fps='Slowest 1% by mean frame time (FPS)'; n_slowest1='Intervals in slowest 1%'
+        slowest01_fps='Slowest 0.1% by mean frame time (FPS)'; n_slowest01='Intervals in slowest 0.1%'
         p50_ms='P50 frame time (ms)'; p95_ms='P95 frame time (ms)'; p99_ms='P99 frame time (ms)'; 'p99.9_ms'='P99.9 frame time (ms)'
         n_intervals='Complete frame intervals'; first_host_present_ms='Startup to first host Present (ms)'
         peak_vram_used_mb='Peak DXGI Local usage (MB)'; min_vram_budget_mb='Minimum DXGI Local budget (MB)'
@@ -84,7 +86,9 @@ $sceneName = [Net.WebUtility]::HtmlEncode($Scene)
 <style>body{font:1em system-ui,sans-serif;max-width:64em;margin:2em auto;padding:0 1em}table{border-collapse:collapse;margin-bottom:2em}th,td{padding:.25em .8em;border:1px solid #aaa;text-align:right;font-variant-numeric:tabular-nums}th:first-child,td:last-child{text-align:left}</style></head><body>
 <h1>Darner paired runs</h1><p><strong>Scene</strong> $sceneName</p>
 <p>Raw FPS counts rendered host Presents during the measurement window with frame generation off.
-1% low = 1000 / P99 and 0.1% low = 1000 / P99.9, using frame times in milliseconds.
+Percentile lows use 1000 / P99 and 1000 / P99.9, with nearest-rank frame times in milliseconds.
+Slowest-frame lows use 1000 divided by the mean duration of the longest 1% or 0.1% of complete intervals.
+For n complete intervals the tail count is rounded up; each low needs at least 100 or 1000 intervals respectively.
 Change is relative to the baseline. A zero baseline or missing measurement leaves change unavailable.</p>
 <p>Copy volumes and CPU thread time waiting on GPU fences are totals for the window.
 <a href="comparison.csv">All measured metrics</a> &middot; <a href="runs.csv">Run status and warm-up passes</a></p>

@@ -16,6 +16,16 @@ function Quantile($sorted, [decimal]$percent) {
     $rank = [int][Math]::Ceiling($sorted.Count * $percent / 100)
     $sorted[$rank - 1]
 }
+function Add-TailFps($metrics, $sorted, [int]$denominator, [string]$suffix) {
+    $metrics["slowest${suffix}_fps"] = $null
+    $metrics["n_slowest${suffix}"] = $null
+    if ($sorted.Count -lt $denominator) { return }
+    $k = [int][Math]::Ceiling($sorted.Count / $denominator)
+    $totalMs = 0.0
+    for ($i = $sorted.Count - $k; $i -lt $sorted.Count; $i++) { $totalMs += $sorted[$i] }
+    $metrics["slowest${suffix}_fps"] = 1000 * $k / $totalMs
+    $metrics["n_slowest${suffix}"] = $k
+}
 function Read-Run([string]$dir) {
     $meta = Get-Content -Raw -LiteralPath (Join-Path $dir 'run.json') | ConvertFrom-Json
     if (!$meta.completed) { throw "Run did not finish: $dir" }
@@ -97,6 +107,8 @@ function Read-Run([string]$dir) {
     $m['low1_fps'] = 1000 / $m['p99_ms']
     $m['low01_fps'] = 1000 / $m['p99.9_ms']
     $m['n_intervals'] = $frames.Count
+    Add-TailFps $m $frames 100 '1'
+    Add-TailFps $m $frames 1000 '01'
     $m['n_dxgi_fresh_rows'] = $fresh
     $m['n_memory_samples'] = 0
     foreach ($k in 'working_set_bytes','private_bytes','system_commit_bytes','system_commit_pct') { $m["peak_$k"] = $null }

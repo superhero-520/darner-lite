@@ -72,8 +72,23 @@ try {
     try { & $cmp $dir; throw 'Row gap was accepted.' } catch { if ($_.Exception.Message -notlike '*Incomplete or refused*') { throw } }
     $meta.seconds = 15; $meta.end_us = $meta.start_us + 15000000
     Save-Meta $meta $dir
+    $small = Measure-Outliers 99
+    if ($small.n_intervals -ne 99 -or $null -ne $small.slowest1_fps -or $null -ne $small.n_slowest1) { throw '1% tail reported below 100 intervals.' }
+    $hundred = Measure-Outliers 100
+    if ($hundred.n_slowest1 -ne 1 -or $hundred.slowest1_fps -ne 1000.0/1010) { throw 'Single worst interval at n=100 was lost.' }
+    $short = Measure-Outliers 999
+    if ($short.n_slowest1 -ne 10 -or $null -ne $short.slowest01_fps -or $null -ne $short.n_slowest01) { throw 'Incorrect tail coverage at n=999.' }
+    Copy-Item -LiteralPath $frameFile,(Join-Path $dir 'run.json') -Destination $other -Force
     $full = Measure-Outliers 1000
     if ($full.p99_ms -ne 10 -or $full.'p99.9_ms' -ne 110 -or
         $full.low1_fps -ne 100 -or $full.low01_fps -ne 1000.0/110) { throw 'Wrong nearest-rank percentile at n=1000.' }
-    Write-Host 'PASS: frame percentiles, stale/missing counters, OOM/trim log windows, physical memory and scene mismatch, row gaps.'
+    if ($full.n_slowest1 -ne 10 -or $full.slowest1_fps -ne 10000.0/1200 -or
+        $full.n_slowest01 -ne 1 -or $full.slowest01_fps -ne 1000.0/1010) { throw 'Wrong percentile or tail-mean FPS at n=1000.' }
+    $rounded = Measure-Outliers 1001
+    if ($rounded.n_slowest1 -ne 11 -or $rounded.slowest1_fps -ne 11000.0/1210 -or
+        $rounded.n_slowest01 -ne 2 -or $rounded.slowest01_fps -ne 2000.0/1120) { throw 'Fractional tails did not include exactly ceil(n * tail fraction) intervals.' }
+    $tailPair = & $cmp $other $dir | Where-Object metric -eq 'slowest01_fps'
+    if ($tailPair.status -ne 'missing_baseline' -or $null -ne $tailPair.change_pct -or
+        $null -ne $tailPair.baseline -or $tailPair.candidate -ne $rounded.slowest01_fps) { throw 'A missing tail on one side produced a paired comparison.' }
+    Write-Host 'PASS: frame percentiles, tail-mean lows and sample thresholds, stale/missing counters, OOM/trim log windows, physical memory and scene mismatch, row gaps.'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }

@@ -81,7 +81,9 @@ $common = @{ GameExe='D:\Games\MyDump\game_scarlett_master.exe'; Scene='city-cam
 .\Compare-Darner.ps1 D:\Bench\base-01 D:\Bench\new-01 | Format-Table -AutoSize
 ```
 
-[采集脚本](Measure-Darner.ps1) 启用 Darner 的异步帧 CSV，关闭插帧并检查 Present 路径、画幅和配置。它还每两秒读取进程 Working Set、Private Bytes 与系统提交量。[对照脚本](Compare-Darner.ps1) 输出 P50/P95/P99/P99.9、基础 FPS、低帧率、Local/Non-Local 用量及预算、拷贝与等待计数。0.1% Low 需要足够长的窗口；记录 `n_intervals`。`-BudgetMiB 4096/6144/8192` 仅改变引擎计划上限，默认 0 使用系统预算。先对照原生预算并检查黑块、闪烁、CPU/GPU 等待与分页，需要定位 WDDM 迁移时采集本地 ETW。脚本已通过 PowerShell 7.4.19 合成回归和模拟采集。[统计测试](Test-Analysis.ps1)
+[采集脚本](Measure-Darner.ps1) 启用 Darner 的异步帧 CSV，关闭插帧并检查 Present 路径、画幅和配置。它还每两秒读取进程 Working Set、Private Bytes 与系统提交量。[对照脚本](Compare-Darner.ps1) 输出 P50/P95/P99/P99.9、基础 FPS、低帧率、Local/Non-Local 用量及预算、拷贝与等待计数。`-BudgetMiB 4096/6144/8192` 仅改变引擎计划上限，默认 0 使用系统预算。先对照原生预算并检查黑块、闪烁、CPU/GPU 等待与分页，需要定位 WDDM 迁移时采集本地 ETW。脚本已通过 PowerShell 7.4.19 合成回归和模拟采集。[统计测试](Test-Analysis.ps1)
+
+两种 Low FPS 使用同一采样窗口内的 `n_intervals` 个完整渲染帧间隔，以毫秒计。旧列 `low1_fps` 和 `low01_fps` 分别取 `1000 / P99` 和 `1000 / P99.9`。分位点取排序后第 `ceil(n × 分位数)` 个帧间隔。早期脚本的浮点舍入可能让整千样本的 P99.9 多取一项，对照时应使用同一版脚本重新分析两侧 CSV。新列 `slowest1_fps` 和 `slowest01_fps` 分别取最慢 1% 和 0.1% 帧间隔的平均时长，再用 1000 除以该值。CSV 和 HTML 同时列出尾部帧数 `n_slowest1` 和 `n_slowest01`，分别为 `ceil(n/100)` 和 `ceil(n/1000)`。少于 100 或 1000 个完整间隔时，对应的尾部帧数和 FPS 在 CSV 中留空，HTML 显示 `n/a`。例如 1000 个间隔中有 999 个 10 ms 和一个 1010 ms，P99.9 为 10 ms，对应 100 FPS，最慢 0.1% 只有一帧，对应约 0.99 FPS。
 
 ## 成对采集冷启动、热缓存、切场景与长跑
 

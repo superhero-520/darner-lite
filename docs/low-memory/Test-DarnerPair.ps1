@@ -26,6 +26,10 @@ param($Baseline,$Candidate)
 if (!(Test-Path -LiteralPath (Join-Path $Baseline 'seconds')) -or !(Test-Path -LiteralPath (Join-Path $Candidate 'seconds'))) { throw 'Missing paired artifacts.' }
 if ((Get-Content (Join-Path $Baseline 'scene')) -eq 'mismatch-fixture') { throw 'Run parameters differ: adapter' }
 [pscustomobject]@{ metric='rendered_fps'; baseline=30; candidate=33; change_pct=10; status='observed' }
+[pscustomobject]@{ metric='low1_fps'; baseline=25; candidate=25; change_pct=0; status='observed' }
+[pscustomobject]@{ metric='slowest1_fps'; baseline=15; candidate=18; change_pct=20; status='observed' }
+[pscustomobject]@{ metric='n_slowest1'; baseline=4; candidate=5; change_pct=25; status='observed' }
+[pscustomobject]@{ metric='slowest01_fps'; baseline=$null; candidate=$null; change_pct=$null; status='missing_both' }
 [pscustomobject]@{ metric='peak_system_commit_bytes'; baseline=1GB; candidate=2GB; change_pct=100; status='observed' }
 [pscustomobject]@{ metric='sum_copyback_mb'; baseline=0; candidate=2; change_pct=$null; status='observed' }
 [pscustomobject]@{ metric='sum_waited_card_ms'; baseline=30; candidate=$null; change_pct=$null; status='missing_candidate' }
@@ -48,6 +52,8 @@ if ((Get-Content (Join-Path $Baseline 'scene')) -eq 'mismatch-fixture') { throw 
         }
     }
     foreach ($text in 'fixture &lt;A&amp;B&gt;', '1000 / P99.9', 'Raw rendered FPS</th><td>30</td><td>33</td><td>10%',
+        '1% low from P99 (FPS)</th><td>25</td><td>25</td><td>0%', 'Slowest 1% by mean frame time (FPS)</th><td>15</td><td>18</td><td>20%',
+        'Intervals in slowest 1%</th><td>4</td><td>5</td>', 'Slowest 0.1% by mean frame time (FPS)</th><td>n/a</td><td>n/a</td><td>n/a</td><td>missing both',
         'Peak system commit (MiB)</th><td>1024</td><td>2048</td><td>100%', 'Copyback (MB)</th><td>0</td><td>2</td><td>n/a', 'Fence wait (ms)</th><td>30</td><td>n/a</td><td>n/a</td><td>missing candidate') {
         if (!$html.Contains($text)) { throw "Missing report evidence: $text" }
     }
