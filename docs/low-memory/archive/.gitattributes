@@ -1,0 +1,4 @@
+# Preserve original evidence digests across platforms.
+*.json -text whitespace=cr-at-eol
+*.patch.txt -text whitespace=-blank-at-eol
+*.diff.txt -text whitespace=-blank-at-eol

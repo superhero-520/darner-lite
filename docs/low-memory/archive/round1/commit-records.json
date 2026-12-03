@@ -1,0 +1,27 @@
+[
+  {
+    "patch": "ahead.patch.txt",
+    "sha": "2fa5d70bb02efeed49ec6afc8620924d53e3078e",
+    "record": "tree f4df10b3889104bb2f75e1cc1516eaa49bbaddc2\nparent 68cb7c85677733919455b75e8c8ea06821ea3177\nauthor super hero <z2899098182@gmail.com> 1796265400 +0800\ncommitter super hero <z2899098182@gmail.com> 1796265444 +0800\n\nRelease unissued ahead buffers under critical commit pressure\n"
+  },
+  {
+    "patch": "parked.patch.txt",
+    "sha": "746bbdc0acb9bdb7689aeedba001744232acc2b1",
+    "record": "tree 05dba7a091c95ba353d7754ac15293e84ad65857\nparent 2fa5d70bb02efeed49ec6afc8620924d53e3078e\nauthor super hero <z2899098182@gmail.com> 1796265401 +0800\ncommitter super hero <z2899098182@gmail.com> 1796265444 +0800\n\nCap speculative heap growth at the pool’s empty-block limit\n"
+  },
+  {
+    "patch": "rt-sweep.patch.txt",
+    "sha": "978ddc04c8b56566b4e8b3cf5c24143dce9603c3",
+    "record": "tree 42dd2fd85d97afc706b85fdf5d26ff4a1a67bf53\nparent 746bbdc0acb9bdb7689aeedba001744232acc2b1\nauthor super hero <z2899098182@gmail.com> 1796265402 +0800\ncommitter super hero <z2899098182@gmail.com> 1796265444 +0800\n\nKeep a single sweep slot per packed RT structure address\n"
+  },
+  {
+    "patch": "shader-key.patch.txt",
+    "sha": "b0f322cba46654d6e500555a541253e281d1e064",
+    "record": "tree 05462bd942f5120373c8b6be79f3669710bee260\nparent 978ddc04c8b56566b4e8b3cf5c24143dce9603c3\nauthor super hero <z2899098182@gmail.com> 1796265404 +0800\ncommitter super hero <z2899098182@gmail.com> 1796265445 +0800\n\nHash shader cache key parts without copying the container\n"
+  },
+  {
+    "patch": "placement.patch.txt",
+    "sha": "48462cedd2d9c1f7d26aa758cebb784ab62d2efe",
+    "record": "tree 6e00fd416b073cd619b7430d8d08d9ea7e6176c1\nparent b0f322cba46654d6e500555a541253e281d1e064\nauthor super hero <z2899098182@gmail.com> 1796265406 +0800\ncommitter super hero <z2899098182@gmail.com> 1796265445 +0800\n\nReport memory placement on schedule during steady rendering\n"
+  }
+]
