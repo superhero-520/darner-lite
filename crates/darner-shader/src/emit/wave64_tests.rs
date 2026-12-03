@@ -1946,13 +1946,22 @@ fn lds_shared_atomic_add_producer_executes_wave32_on_hardware() {
     words.extend(buffer_store_uav(6, 2));
 
     let native = native_lds64(&words, 1);
-    for active in [0u32, 1, 31, 32, 33, 63, 64] {
-        let Some(out) = run_wave32_lds_on_hardware("lds_shared_atomic_add_producer", &native, [active, 0], 64) else {
-            return;
-        };
-        let expected = seed.wrapping_add(active * (active + 1) / 2);
-        assert_eq!(out, vec![expected; 64], "active lanes: {active}");
-    }
+    let p = ir::build(&native.code, native.wave64, native.vgprs).expect("ir::build");
+    let (default_wave, _) =
+        lower::with_test_isolated_add(false, || lowered_with_wave(&native, &p, &HashSet::new()));
+    assert_eq!(default_wave, Some(64), "shared add without the opt-in");
+
+    lower::with_test_isolated_add(true, || {
+        for active in [0u32, 1, 31, 32, 33, 63, 64] {
+            let Some(out) =
+                run_wave32_lds_on_hardware("lds_shared_atomic_add_producer", &native, [active, 0], 64)
+            else {
+                return;
+            };
+            let expected = seed.wrapping_add(active * (active + 1) / 2);
+            assert_eq!(out, vec![expected; 64], "active lanes: {active}");
+        }
+    });
 }
 
 /// Negative Wave64 hardware test: when a divergent region contains a returning atomic at a
