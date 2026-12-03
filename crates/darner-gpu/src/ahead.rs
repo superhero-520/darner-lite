@@ -145,6 +145,57 @@ fn card_pressure(was: bool, budget: u64, used: u64) -> bool {
     budget == 0 || used >= budget / 100 * if was { 65 } else { 80 }
 }
 
+// A shared buffer made ahead is CPU-visible L0 storage. A healthy local segment does
+// not mean the PC has room for more. Sample these limits on the worker, once a second.
+// Trim at 85% (the default ceiling for new parked L0 heaps), reopen below 75%,
+// and only refill up to 80% so our own refill doesn't immediately trigger a trim.
+#[derive(Default)]
+struct SharedReserve {
+    nonlocal_high: bool,
+    physical_low: bool,
+    bytes_left: Option<u64>,
+    physical_left: Option<u64>,
+}
+
+impl SharedReserve {
+    fn sample(&mut self, memory: Option<[u64; 4]>, physical: Option<u64>) {
+        if let Some(free) = physical {
+            self.physical_low = free < if self.physical_low { 3 * GIB } else { 2 * GIB };
+            self.physical_left = Some(free.saturating_sub(2 * GIB));
+        }
+        if let Some([_, _, budget, used]) = memory {
+            // UMA adapters can report no separate non-local budget. Physical RAM
+            // and critical commit still apply. A failed query keeps the last state.
+            if budget == 0 {
+                self.nonlocal_high = used != 0;
+                self.bytes_left = None;
+            } else {
+                let percent = |pct: u64| budget / 100 * pct + budget % 100 * pct / 100;
+                self.nonlocal_high = used >= percent(if self.nonlocal_high { 75 } else { 85 });
+                self.bytes_left = Some(percent(80).saturating_sub(used));
+            }
+        }
+    }
+
+    fn pressured(&self) -> bool {
+        self.nonlocal_high || self.physical_low
+    }
+
+    fn allows(&self) -> bool {
+        !self.pressured()
+            && self.bytes_left.is_none_or(|bytes| bytes >= SIZE)
+            && self.physical_left.is_none_or(|bytes| bytes >= SIZE)
+    }
+
+    fn allocated(&mut self) {
+        // Charge the requested resource size. The driver can commit backing in larger
+        // increments; the next OS sample incorporates those and other allocators.
+        for bytes in [&mut self.bytes_left, &mut self.physical_left].into_iter().flatten() {
+            *bytes = bytes.saturating_sub(SIZE);
+        }
+    }
+}
+
 /// Query the adapter only if the worker could add a card buffer to the store.
 fn wants_card_buffer(
     wanted: bool,
@@ -198,8 +249,13 @@ fn card_keep(floor: usize, taken: &[usize], most: usize) -> usize {
 }
 
 fn trim_idle<T>(pool: &Mutex<Vec<T>>, keep: usize) -> usize {
+    trim_idle_batch(pool, keep, usize::MAX)
+}
+
+fn trim_idle_batch<T>(pool: &Mutex<Vec<T>>, keep: usize, limit: usize) -> usize {
     let gone = {
         let mut pool = pool.lock().unwrap_or_else(|e| e.into_inner());
+        let keep = keep.max(pool.len().saturating_sub(limit));
         if keep == 0 {
             std::mem::take(&mut *pool)
         } else {
@@ -216,6 +272,9 @@ fn trim_idle<T>(pool: &Mutex<Vec<T>>, keep: usize) -> usize {
 // Look before the full-store sleep as well as before a refill. Idle stores need at most one
 // look per pause, while each allocation pass still sees a fresh E_OUTOFMEMORY notification.
 const PRESSURE_PAUSE: Duration = Duration::from_millis(200);
+// At most 16 MiB of never-issued shared buffers per non-critical sample. A real
+// E_OUTOFMEMORY or critical commit still drains both stores immediately.
+const SHARED_TRIM_BATCH: usize = 256;
 
 fn trim_on_critical<S, C>(
     shared: &Mutex<Vec<S>>, card: &Mutex<Vec<C>>, filling: bool, checked: &mut Option<Instant>,
@@ -297,6 +356,7 @@ fn fill() {
     let adaptive = adaptive();
     let mut ram_high = false;
     let mut card_high = false;
+    let mut shared_reserve = SharedReserve::default();
     let mut sampled = None::<std::time::Instant>;
     let mut commit_checked = None;
     let mut shared_retry = RetryGate::default();
@@ -325,26 +385,37 @@ fn fill() {
             card_want = want;
             taken_before = TAKEN[1].load(Ordering::Relaxed);
         }
-        if adaptive && sampled.is_none_or(|t| t.elapsed().as_secs() >= 1) {
+        if sampled.is_none_or(|t| t.elapsed().as_secs() >= 1) {
             let physical = crate::host::available_physical_ram();
-            let commit = system_commit_free();
             let memory = host.video_memory();
-            let next_ram = match (physical, commit) {
-                (Some(p), Some(c)) => ram_pressure(ram_high, p, c),
-                _ => true,
-            };
-            let next_card = memory.is_none_or(|[budget, used, ..]| card_pressure(card_high, budget, used));
-            if sampled.is_none() || next_ram != ram_high || next_card != card_high {
-                tracing::info!(?physical, ?commit, ?memory, ram_pressure = next_ram, card_pressure = next_card,
-                    "lowspec ahead pool pressure (bytes)");
+            let was = shared_reserve.pressured();
+            shared_reserve.sample(memory, physical);
+            if was != shared_reserve.pressured() {
+                tracing::info!(?physical, ?memory, shared_pressure = shared_reserve.pressured(),
+                    "shared buffers made ahead: memory pressure changed (bytes)");
             }
-            ram_high = next_ram;
-            card_high = next_card;
-            if ram_high {
-                trim_idle(&SHARED, 0);
+            if adaptive {
+                let commit = system_commit_free();
+                let next_ram = match (physical, commit) {
+                    (Some(p), Some(c)) => ram_pressure(ram_high, p, c),
+                    _ => true,
+                };
+                let next_card = memory.is_none_or(|[budget, used, ..]| card_pressure(card_high, budget, used));
+                if sampled.is_none() || next_ram != ram_high || next_card != card_high {
+                    tracing::info!(?physical, ?commit, ?memory, ram_pressure = next_ram, card_pressure = next_card,
+                        "lowspec ahead pool pressure (bytes)");
+                }
+                ram_high = next_ram;
+                card_high = next_card;
+                if ram_high {
+                    trim_idle(&SHARED, 0);
+                }
+                if ram_high || card_high {
+                    trim_idle(&CARD, 0);
+                }
             }
-            if ram_high || card_high {
-                trim_idle(&CARD, 0);
+            if !ram_high && shared_reserve.pressured() {
+                trim_idle_batch(&SHARED, 0, SHARED_TRIM_BATCH);
             }
             sampled = Some(std::time::Instant::now());
         }
@@ -361,6 +432,7 @@ fn fill() {
             shared < want && !ram_high,
             refill_card && !ram_high && !card_high,
         );
+        let more_shared = more_shared && shared_reserve.allows();
         if trim_on_critical(
             &SHARED, &CARD, more_shared || more_card, &mut commit_checked, Instant::now(), crate::residency::critical_commit,
         ) {
@@ -402,6 +474,7 @@ fn fill() {
             let made = host.shared_buffer_now(SIZE);
             shared_retry.completed(Instant::now(), made.is_some());
             if let Some((buffer, data)) = made {
+                shared_reserve.allocated();
                 SHARED.lock().unwrap_or_else(|e| e.into_inner()).push(Shared(buffer, data as usize));
             }
         }
@@ -460,6 +533,67 @@ mod tests {
         assert!(ram_pressure(true, 2 * GIB, 3 * GIB));
         assert!(!ram_pressure(true, 3 * GIB, 2 * GIB));
         assert!(!ram_pressure(false, 2 * GIB, GIB));
+    }
+
+    #[test]
+    fn shared_reserve_tracks_physical_and_nonlocal_pressure_independently() {
+        let mut store = SharedReserve::default();
+        let mib = 1 << 20;
+        for (usage, free, allows) in [
+            (79, 4 * GIB, true), (85, 4 * GIB, false),
+            (80, 4 * GIB, false), (75, 4 * GIB, false), (74, 4 * GIB, true),
+            (72, GIB, false), (72, 2 * GIB, false), (72, 3 * GIB, true),
+        ] {
+            // Local is full throughout. It cannot close the shared lane.
+            store.sample(Some([4 * GIB, 4 * GIB, 100 * mib, usage * mib]), Some(free));
+            assert_eq!(store.allows(), allows);
+        }
+        store.sample(Some([4 * GIB, 0, 100 * mib, 95 * mib]), None);
+        store.sample(None, None);
+        assert!(!store.allows(), "a missing sample cannot clear observed pressure");
+        store.sample(Some([4 * GIB, 0, 0, 0]), Some(4 * GIB));
+        assert!(store.allows(), "no separate NonLocal segment on UMA");
+        store.sample(None, Some(GIB));
+        assert!(!store.allows(), "low physical RAM still applies on UMA");
+        store.sample(Some([4 * GIB, 0, 0, SIZE]), Some(4 * GIB));
+        assert!(!store.allows(), "zero budget with outstanding usage");
+    }
+
+    #[test]
+    fn shared_reserve_accounts_for_growth_between_samples() {
+        let mut store = SharedReserve::default();
+        let budget = 100 * SIZE;
+        store.sample(Some([0, 0, budget, 78 * SIZE]), Some(8 * GIB));
+        for _ in 0..2 {
+            assert!(store.allows());
+            store.allocated();
+        }
+        assert!(!store.allows());
+        store.sample(None, None);
+        assert!(!store.allows());
+        // Exhausting this worker's allowance doesn't trigger a trim/reload cycle.
+        assert!(!store.pressured());
+        store.sample(Some([0, 0, budget, 80 * SIZE - SIZE + 1]), None);
+        assert!(!store.allows(), "the entire next resource must fit");
+        store.sample(Some([0, 0, budget, 79 * SIZE]), Some(2 * GIB + SIZE - 1));
+        assert!(!store.allows(), "leave the physical RAM floor intact");
+        store.sample(None, Some(8 * GIB));
+        assert!(store.allows());
+        store.sample(Some([0, 0, u64::MAX, u64::MAX]), None);
+        assert!(store.pressured());
+    }
+
+    #[test]
+    fn shared_reserve_reclaims_in_batches_without_touching_issued_buffers() {
+        let owner = std::sync::Arc::new(());
+        let shared = Mutex::new(vec![owner.clone(); 2 * SHARED_TRIM_BATCH + 1]);
+        let issued = shared.lock().unwrap().pop().unwrap();
+        for count in [SHARED_TRIM_BATCH, SHARED_TRIM_BATCH, 0] {
+            assert_eq!(trim_idle_batch(&shared, 0, SHARED_TRIM_BATCH), count);
+        }
+        assert_eq!(std::sync::Arc::strong_count(&owner), 2);
+        drop(issued);
+        assert_eq!(std::sync::Arc::strong_count(&owner), 1);
     }
 
     #[test]
