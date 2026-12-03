@@ -1,0 +1,19 @@
+# Native Windows verification
+
+`Windows native verification` builds the pushed `main` commit on `windows-2022` x64. To compare the first round, open **Actions → Windows native verification → Run workflow** on `main` with **Also build and compare both pinned first-round revisions** selected. The corresponding CLI invocation is `gh workflow run windows.yml --ref main -f frozen_ab=true`.
+
+The matrix checks out each tested commit by its full hash, installs the repository-pinned Rust toolchain through rustup, enters the Visual Studio x64 developer environment, and uses a separate Cargo target directory on each runner. The driver comes from the workflow revision. The artifact names distinguish the `current` job from the two fixed revisions.
+
+| Role | Tested source |
+| --- | --- |
+| `current` | Workflow commit, including subsequent changes on `main` |
+| `baseline` | `68cb7c85677733919455b75e8c8ea06821ea3177` |
+| `candidate` | `48462cedd2d9c1f7d26aa758cebb784ab62d2efe` |
+
+The fixed pair uses the same locked Release profile, x64 target and checks. Four exact baseline unit tests exercise pressure, idle pool trimming, texture prefetch and cache invalidation. The candidate and current jobs also require five exact regression tests introduced by that round. A missing exact match fails the gate. Both Clippy configurations use `--workspace --all-targets --locked -- -D warnings`, with `--all-features` on the second pass. Full workspace tests use `--no-fail-fast` and a 60-minute limit. A failed full suite still yields a failed job after its evidence is collected. The separate Core stage identifies the memory regressions independently of adapter-dependent tests.
+
+Rustfmt is advisory for pre-existing differences. On Rust 1.98.1 `cargo fmt --all -- --check` returned 1 on the frozen baseline, with 11,138 `Diff in` sections. The job records the exit code and count and leaves the checkout as fetched. A formatter execution error fails the step.
+
+`verification-ROLE-SHA` contains UTF-8 JSON summaries recording the checked-out SHA, runner and tool versions, dependency lock hash, per-step exit codes, durations and the SHA-256/size of the locally built executable. GPU-dependent tests can skip, fail or time out on hosted runners. The A/B summary compares reported environments, statuses and observed failure names. Use the [hardware capture workflow](HANDOFF.md) for FPS, WDDM pressure and image validation.
+
+Executables built from those existing revisions contain the BCPack tables described in the [asset policy](../asset-policy.md). The CI artifact paths are an explicit allowlist of summary files. Release outputs, raw test logs, caches and object files stay in the job's temporary directories. Build from the selected source revision on an authorized machine to run gameplay captures.

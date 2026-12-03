@@ -27,23 +27,30 @@ $logPrefix = Join-Path $env:RUNNER_TEMP "darner-verify-$Stage"
 function Invoke-Check {
     param([string]$Name, [string]$Program, [string[]]$Arguments, [int]$Minutes = 45, [switch]$ExactTest)
     # All arguments are fixed single tokens. Pass the executable path separately.
-    $stdout = "$logPrefix.stdout"; $stderr = "$logPrefix.stderr"
+    $stdout = "$logPrefix.$($checks.Count).stdout"
+    $stderr = "$logPrefix.$($checks.Count).stderr"
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $proc = Start-Process -FilePath $Program -ArgumentList $Arguments -WorkingDirectory $sourceDir `
         -NoNewWindow -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     try {
         if (!$proc.WaitForExit($Minutes * 60000)) {
             $proc.Kill($true)
-            $proc.WaitForExit()
             $state = 'timeout'
         } else {
             $state = if ($proc.ExitCode -eq 0) { 'passed' } else { 'failed' }
         }
+        # The timed overload can return before redirected output has finished.
+        $proc.WaitForExit()
         $exitCode = $proc.ExitCode
     } finally { $proc.Dispose() }
     $item = [ordered]@{ name = $Name; status = $state; exitCode = $exitCode; seconds = [math]::Round($timer.Elapsed.TotalSeconds, 2) }
     if ($ExactTest -and $state -eq 'passed' -and !(Select-String -LiteralPath $stdout -Pattern '^test result: ok\. 1 passed; 0 failed;' -Quiet)) {
         $item.status = 'missing-test'
+    }
+    if ($Stage -eq 'Release' -and $Name -eq 'version' -and $state -eq 'passed') {
+        $version = Get-Content -LiteralPath $stdout -TotalCount 1
+        if ($version -match '^darner [0-9A-Za-z.+-]+$') { $report.version = $version }
+        else { $item.status = 'unexpected-version' }
     }
     if ($Stage -eq 'Format') {
         $item.formatDiffs = @(Select-String -LiteralPath $stdout -Pattern '^Diff in ').Count
@@ -86,8 +93,6 @@ try {
                 $report.sha256 = (Get-FileHash -LiteralPath $exe).Hash
                 $report.bytes = (Get-Item -LiteralPath $exe).Length
                 Invoke-Check version $exe @('--version')
-                $version = Get-Content -LiteralPath "$logPrefix.stdout" -TotalCount 1
-                if ($version -match '^darner [0-9A-Za-z.+-]+$') { $report.version = $version }
                 Invoke-Check help $exe @('--help')
             }
         }

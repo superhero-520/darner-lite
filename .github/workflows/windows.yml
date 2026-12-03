@@ -82,3 +82,19 @@ jobs:
             ${{ runner.temp }}/darner-evidence/Workspace.json
           if-no-files-found: error
           retention-days: 30
+
+  compare:
+    name: Frozen A/B evidence
+    needs: verify
+    if: ${{ !cancelled() && inputs.frozen_ab }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: verification-*
+          path: ${{ runner.temp }}/verified
+      - name: Compare pinned runner configurations and test results
+        run: python3 scripts/compare-windows-verification.py "$RUNNER_TEMP/verified" >> "$GITHUB_STEP_SUMMARY"
