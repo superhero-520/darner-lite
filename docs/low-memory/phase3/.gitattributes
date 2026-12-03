@@ -1,0 +1,3 @@
+# Keep raw Windows diagnostic evidence byte-identical to the recorded digests.
+shader-ci/shader-comparison.json -text whitespace=cr-at-eol
+rt-warp/warp-result.json -text whitespace=cr-at-eol
