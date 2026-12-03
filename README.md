@@ -1,7 +1,9 @@
 # darner-lite
 
+[简体中文](README.zh-CN.md)
+
 darner-lite is a fork of [Darner](https://codefloe.com/TrustNo1/Darner) for Windows PCs with limited GPU and system memory.
-The [low-memory handoff](docs/low-memory/HANDOFF.md) documents the five fixes, test results, and how to measure frame times on an R9000P.
+The [low-memory handoff](docs/low-memory/HANDOFF.md) documents the five fixes, test results, and how to measure frame times on an R9000P. See the [native Windows checks](https://github.com/superhero-520/darner-lite/actions/workflows/windows.yml), [upstream replay procedure](docs/low-memory/UPSTREAM.md), and [redistribution notes](docs/low-memory/REDISTRIBUTION.md).
 
 **Darner is an emulator for Xbox Series X|S games on Windows PCs.** It runs a game's own code
 natively and emulates the console's system and graphics, from files **you** supply. It is in
