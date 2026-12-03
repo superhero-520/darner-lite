@@ -969,7 +969,8 @@ fn sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders() {
         half: false,
     };
 
-    let mut validator = validator::Validator::load(validator::Validator::default_path().as_deref()).ok();
+    let mut validator =
+        validator::Validator::load(validator::Validator::default_path().as_deref()).ok();
     let mut lower_ps = |words: &[u32], db_shader_control: u32, outputs: Vec<SigElement>, marks: bool, pixel_mask: bool, with_uav: bool| {
         let mut used = vec![UsedResource {
             kind: ResourceType::Srv,
@@ -1171,7 +1172,17 @@ fn sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders() {
     depth.extend([0xF800_0081, 4]); // exp mrtz v4, off, off, off
     depth.extend_from_slice(&exp_mrt0_done);
     depth.push(0xBF81_0000);
-    assert!(!lower_ps(&depth, EARLY_Z, vec![target.clone(), depth_out], true, false, false).1);
+    assert!(
+        !lower_ps(
+            &depth,
+            EARLY_Z,
+            vec![target.clone(), depth_out],
+            true,
+            false,
+            false
+        )
+        .1
+    );
 
     // 6. PS with a real discard branch (LaneExit::End without done export): must NOT force Early-Z.
     let mut discarding = ps_preamble();

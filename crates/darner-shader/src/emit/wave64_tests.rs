@@ -1953,9 +1953,12 @@ fn lds_shared_atomic_add_producer_executes_wave32_on_hardware() {
 
     lower::with_test_isolated_add(true, || {
         for active in [0u32, 1, 31, 32, 33, 63, 64] {
-            let Some(out) =
-                run_wave32_lds_on_hardware("lds_shared_atomic_add_producer", &native, [active, 0], 64)
-            else {
+            let Some(out) = run_wave32_lds_on_hardware(
+                "lds_shared_atomic_add_producer",
+                &native,
+                [active, 0],
+                64,
+            ) else {
                 return;
             };
             let expected = seed.wrapping_add(active * (active + 1) / 2);
