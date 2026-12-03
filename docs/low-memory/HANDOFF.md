@@ -87,6 +87,8 @@ $common = @{ GameExe='D:\Games\MyDump\game_scarlett_master.exe'; Scene='city-cam
 
 ## 成对采集冷启动、热缓存、切场景与长跑
 
+要在同一次 R9000P 测试中构建原版、第一轮和第二阶段候选，使用 [A/B/C 实机套件](R9000P-ABC.md)。它可以从已核验的样本继续，并保留每次失败和中断。
+
 在 Windows PowerShell 中从本目录运行。`SeedData` 指向本机单独准备的 Darner 存档种子目录。工具为每次启动复制种子，游戏只收到当次运行的私有 `data` 路径。`Out` 使用仓库外的新目录。不要把游戏目录、缓存或日志用作种子。脚本复用本机自有的游戏文件。
 
 ```powershell
