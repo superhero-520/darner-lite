@@ -78,6 +78,9 @@ jobs:
       - name: Rustfmt check
         if: ${{ !cancelled() && steps.source.outcome == 'success' }}
         run: ./driver/scripts/windows-verify.ps1 -Stage Format
+      - name: Verify the Cargo runner timeout and exit reporting
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: ./driver/scripts/Test-WindowsTestRunner.ps1
       - name: Full workspace tests
         if: ${{ !cancelled() && steps.source.outcome == 'success' }}
         run: ./driver/scripts/windows-verify.ps1 -Stage Workspace
