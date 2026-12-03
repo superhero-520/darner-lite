@@ -5,6 +5,17 @@ BC6H and BC7 blocks. The DirectStorage path in `darner-hle` already routes
 the BC format option to this function, including zlib followed by BCPack.
 No developer SDK, runtime calibration or fitted predictor profile is needed.
 
+## Darner-Lite build and release
+
+The production format, decoder, synthetic cases and DirectStorage dispatch come
+from upstream Darner. The compiler uses the original 77,982-byte common table.
+The decoded data path and its process-wide cache are unchanged. A locally
+prepared build contains the table; an installed executable has no table path to
+configure. The public source tree omits the table pending a separate grant.
+Only the native build runner prepares its compile-time input from an existing
+authorized checkout. No table, binary or build cache is published by ordinary CI.
+[Asset policy](asset-policy.md#upstream-bcpack-build-input)
+
 ## Correctness change
 
 The submission base is `829188e969ffd2907e5867c5d9aca29bd91cb1b6`.
@@ -32,23 +43,6 @@ caller's destination and the 256-entry history carries across strips. There is
 no full-request record allocation or additional output copy. On error, earlier
 strips may already have written destination bytes, as before.
 
-## External common format table
-
-Software BCPack requests require the common 77,982-byte format table. Set
-`DARNER_BCPACK_TABLES` to an explicit path to a local copy you may lawfully
-use. The SHA-256 of the supported bytes is
-`1f1d4760419202bb5672f0c428ce51e456b5d08fbaec8f371d043fd94e01c36b`.
-Darner checks the corresponding BLAKE3 digest before parsing. An absent setting,
-unreadable file or different contents causes BCPack requests to return a failure.
-Darner logs the first error and caches that outcome until the process exits.
-After correcting the path, restart Darner. Uncompressed and zlib-only requests
-can run independently of the table.
-
-```powershell
-$env:DARNER_BCPACK_TABLES = 'D:\formats\bcpack-tables.bin'
-Get-FileHash -Algorithm SHA256 -LiteralPath $env:DARNER_BCPACK_TABLES
-```
-
 ## Provenance
 
 The scheduler and BC2 reconstruction are adapted from the standalone Rust fix
@@ -59,7 +53,7 @@ as is this repository. Implementation and review were AI-assisted with Codex.
 The public MIT BC2 format constants and reconstruction originate in
 [Xbox2Windows #3293](https://github.com/R0Y00/Xbox2Windows/pull/3293), revision
 `d049001ab9a906588f47868277b77e9a00e27053`. Only the BC2 companion constants
-are provided as Rust source. The common format table is selected at runtime.
+are added as Rust text; the existing `bcpack-tables.bin` is unchanged.
 [Third-party notices](bcpack-third-party.md) accompany the port.
 
 Research included developer implementation inspection and synthetic API queries;
@@ -107,15 +101,6 @@ Run the SDK-free checks with:
 cargo test -p darner-formats --locked
 cargo test -p darner-hle --locked modules::dstorage::tests -- --test-threads=1
 cargo clippy -p darner-formats --all-targets --locked -- -D warnings
-```
-
-The default suite uses synthetic tables. With the authorized external table
-configured, also exercise the scalar parity checks and all 1,076 independent
-reference cases. The following commands each select one exact test:
-
-```powershell
-cargo test --locked -p darner-formats --lib bcpack::tests::external_tables_match_the_scalar_oracle -- --exact --ignored
-cargo test --locked -p darner-formats --lib bcpack::goldens::independent_synthetic_goldens -- --exact --ignored
 ```
 
 To reproduce the generated cases, obtain `tests/fixtures/bcpack-standalone.txt`

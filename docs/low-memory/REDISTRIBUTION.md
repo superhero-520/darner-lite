@@ -1,6 +1,18 @@
 # Distribution status
 
-The current main tree loads verified common tables from a local file on first use. The frozen builds below still embed them. Removing public topic refs leaves the original main ancestry reachable. Any history rewrite requires separate owner authorization. [Rights, inventory and containment options](archive/phase3/audit/RIGHTS-AND-CONTAINMENT.md) · [External table setup](../bcpack.md)
+The optimized candidate uses the original upstream decoder and common table.
+The native Windows compiler embeds the unchanged table from its temporary
+authorized build input. This makes the executable subject to the table's
+redistribution terms. The current public tree leaves that file untracked.
+The upstream packaging exception and the project's GPL do not supply an
+independent grant. Release requires a verified grant from the rights holder
+for both redistribution in the standalone EXE and access to the corresponding
+source, compatible with the licenses of the combined work. No replacement
+decoder or substitute table is under development.
+
+The legacy public main history still contains the table. Removing development
+branches does not remove that main ancestor or other parties' copies.
+[Inventory and containment](archive/phase3/audit/RIGHTS-AND-CONTAINMENT.md) · [Original decoder](../bcpack.md)
 
 ## Frozen builds
 
@@ -15,4 +27,7 @@ The workspace declares GPL-3.0-or-later. Preserve the upstream commit history, n
 
 The table predates the downstream and is already reachable from its published branches. Keeping the nine branch histories intact does not remove it. No new binary release of the frozen combined program is being issued. An independently authored build script and a report of the binary's SHA-256 can be distributed separately. Build the exact revisions locally from a lawfully held checkout for hardware comparison.
 
-A future distribution should either establish a separate grant for the table or ship an independently validated implementation with traceable rights. A build that externalizes the table is a different source revision and needs its own tests, notices, version and SHA-256. Any release tag must point to a tree cleared for GitHub's automatic source archives as well as its downloadable assets.
+A future release must document the actual grant, the applicable notices, the
+exact upstream build input, complete corresponding sources and a passing
+native Windows verification of the shipping revision. Each approved Release
+contains one custom asset, `darner.exe`. [Release requirements](../../release/README.md)

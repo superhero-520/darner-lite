@@ -4,8 +4,8 @@ The BC2 constants in `crates/darner-formats/src/bcpack_bc2_tables.rs` and the
 BC2 reconstruction are adapted from Xbox2Windows, revision
 `d049001ab9a906588f47868277b77e9a00e27053`, under the following licence.
 The lane scheduling algorithm is a port of the MIT silicon-rans decoder via
-Xbox2Windows and Mandy. The external common format table has a separate origin. The repository license
-excludes it. See [asset policy](asset-policy.md) and [runtime configuration](bcpack.md#external-common-format-table).
+Xbox2Windows and Mandy. The separate common binary table is an unchanged upstream build input. Upstream
+excludes it from the project license. See [asset policy](asset-policy.md#upstream-bcpack-build-input).
 
 ## Xbox2Windows
 

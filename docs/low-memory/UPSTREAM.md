@@ -24,7 +24,7 @@ ancestry. As of upstream `8a7ff4c02b9616a2a772b2a1389b94cb1d361390`, that
 ancestry still carries the common BCPack table. Keep such worktrees offline.
 For a public update, start from the downstream's clean **tip**, compare
 upstream changes, and transfer reviewed source changes as individual commits.
-Carry the external table loader, asset policy and release checks forward.
+Keep the original upstream decoder and validate the authorized compile-time table. Carry the tracked-asset checks and binary publication gates forward.
 A merge of an unreviewed upstream history can publish new object IDs even when
 the merge's final tree looks clean. Recheck the upstream policy when updating.
 
@@ -49,3 +49,10 @@ a conflict. The local replay ended at `79661114588bb5f26e3618fd8b49e749f47c76be`
 all five stable patch IDs matched the frozen series. This is a patch-equivalence
 check, with separate Windows and hardware validation needed for that newer
 upstream build.
+
+
+On 2026-12-03 CodeFloe advanced to `6ff7e83a4728ff4fa2ab3904a296de116fa21da6`.
+The common table, complete darner-formats tree and DirectStorage implementation
+remained identical to the frozen decoder. The five memory patches applied in
+order in an isolated local worktree. Local result `cce0850133d6a43a83379f89c78c7dcd94a4bcb9`.
+Review later upstream changes separately before selecting them for stable main.
