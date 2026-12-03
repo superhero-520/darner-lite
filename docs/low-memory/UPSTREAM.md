@@ -42,3 +42,10 @@ the known full table including embedded copies, requires a fast-forward when a
 base is supplied, and flags recognized new archives for separate inspection.
 It does not grant a license or replace asset/provenance review and the stricter
 binary promotion workflow. A clean tip does not remove the old published history.
+
+The single-main migration verified all five patches again on
+`8a7ff4c02b9616a2a772b2a1389b94cb1d361390`. They applied in order without
+a conflict. The local replay ended at `79661114588bb5f26e3618fd8b49e749f47c76be`;
+all five stable patch IDs matched the frozen series. This is a patch-equivalence
+check, with separate Windows and hardware validation needed for that newer
+upstream build.
