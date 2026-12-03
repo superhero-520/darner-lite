@@ -1,0 +1,102 @@
+{
+  "base": "e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+  "patches": {
+    "01-wave-policy.patch": "620d8baf0e2a5b51f468d3d9d00b3786726c05cc98dc8252e8fc5044dabfbd57",
+    "02-depth-export.patch": "35b827cbe108855a44a8efaa33bded18c7cc72314139ea3487846a691783d884",
+    "03-test-coverage.patch": "652bbc99420e14e32a4eb942d4d9e98a5e4e0841fd1c84dd1c9db94626d33cd1"
+  },
+  "runs": {
+    "baseline": {
+      "tree": "ea74237e3bcac6c293cb63157ca6b89589667718",
+      "tests": [
+        {
+          "test": "emit::wave64_tests::lds_shared_atomic_add_producer_executes_wave32_on_hardware",
+          "matched": true,
+          "exitCode": 101,
+          "status": "failed",
+          "categories": [
+            "wave_size_assertion"
+          ],
+          "hresults": [],
+          "sourceFile": "crates/darner-shader/src/emit/wave64_tests.rs",
+          "sourceLine": 1640,
+          "actualWaveSize": 64,
+          "expectedWaveSize": 32,
+          "seconds": 0.03
+        },
+        {
+          "test": "emit::waterfall_tests::sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders",
+          "matched": true,
+          "exitCode": 101,
+          "status": "failed",
+          "categories": [
+            "early_z_dxil_validation"
+          ],
+          "hresults": [],
+          "validatorRule": "unwritten_sv_depth",
+          "earlyZChecks": {
+            "validator": "failed"
+          },
+          "sourceFile": "crates/darner-shader/src/emit/waterfall_tests.rs",
+          "sourceLine": 1056,
+          "seconds": 0.31
+        },
+        {
+          "test": "emit::rayquery_tests::a_ray_query_program_validates_and_makes_a_pipeline_on_warp",
+          "matched": true,
+          "exitCode": 101,
+          "status": "failed",
+          "categories": [
+            "warp_device_unavailable"
+          ],
+          "hresults": [],
+          "sourceFile": "crates/darner-shader/src/emit/rayquery_tests.rs",
+          "sourceLine": 253,
+          "seconds": 0.05
+        }
+      ]
+    },
+    "candidate": {
+      "tree": "a7ef08fce1e56e69a752a4f4f9e5ccedb54fbaad",
+      "tests": [
+        {
+          "test": "emit::wave64_tests::lds_shared_atomic_add_producer_executes_wave32_on_hardware",
+          "matched": true,
+          "exitCode": 0,
+          "status": "passed",
+          "categories": [],
+          "hresults": [],
+          "coverage": "hardware_dispatch_not_run",
+          "seconds": 0.05
+        },
+        {
+          "test": "emit::waterfall_tests::sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders",
+          "matched": true,
+          "exitCode": 0,
+          "status": "passed",
+          "categories": [],
+          "hresults": [],
+          "earlyZChecks": {
+            "hardware": "unsupported",
+            "warp": "unsupported",
+            "validator": "passed"
+          },
+          "seconds": 0.09
+        },
+        {
+          "test": "emit::rayquery_tests::a_ray_query_program_validates_and_makes_a_pipeline_on_warp",
+          "matched": true,
+          "exitCode": 101,
+          "status": "failed",
+          "categories": [
+            "warp_device_unavailable"
+          ],
+          "hresults": [],
+          "sourceFile": "crates/darner-shader/src/emit/rayquery_tests.rs",
+          "sourceLine": 253,
+          "seconds": 0.03
+        }
+      ]
+    }
+  }
+}

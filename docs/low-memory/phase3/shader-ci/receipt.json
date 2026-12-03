@@ -1,0 +1,10 @@
+{
+  "runId": 47047866103,
+  "jobId": 144052051373,
+  "conclusion": "success",
+  "artifactId": 15691782687,
+  "bytes": 1030,
+  "sha256": "2e3f6b7c052b9f0a982d29cdf988e29e6ed7e357daad030464f43c59774d2fff",
+  "innerSha256": "010f729ac2a37688d834f116d71b45727622897850e76a651127bf9a080cb708",
+  "driver": "44ee23d69e47d1ca887f2040a8b6bed046d3cd7a"
+}

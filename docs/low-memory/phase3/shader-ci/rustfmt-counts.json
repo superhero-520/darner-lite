@@ -1,0 +1,24 @@
+{
+  "baseline": {
+    "commit": "e01f9e8ede2af9ab919cd236242cb1a65acfa8b9",
+    "rustfmt": "1.9.0-stable",
+    "exitCode": 1,
+    "diffHunks": 11160,
+    "touchedShaderFiles": {
+      "lower.rs": 171,
+      "waterfall_tests.rs": 26,
+      "wave64_tests.rs": 167
+    }
+  },
+  "candidate": {
+    "commit": "20f29bd1db506aa6ecdeca97425384a9fac81bb8",
+    "rustfmt": "1.9.0-stable",
+    "exitCode": 1,
+    "diffHunks": 11158,
+    "touchedShaderFiles": {
+      "lower.rs": 171,
+      "waterfall_tests.rs": 25,
+      "wave64_tests.rs": 166
+    }
+  }
+}
