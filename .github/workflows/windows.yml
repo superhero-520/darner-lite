@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       frozen_ab:
-        description: Also build and compare both pinned first-round revisions
+        description: Build and compare the pinned first-round revisions
         type: boolean
         default: true
 
@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        role: ${{ fromJSON(inputs.frozen_ab && '["current","baseline","candidate"]' || '["current"]') }}
+        role: ${{ fromJSON(inputs.frozen_ab && '["baseline","candidate"]' || '["current"]') }}
     env:
       VERIFIED_SHA: ${{ matrix.role == 'baseline' && '68cb7c85677733919455b75e8c8ea06821ea3177' || matrix.role == 'candidate' && '48462cedd2d9c1f7d26aa758cebb784ab62d2efe' || github.sha }}
       VERIFY_ROLE: ${{ matrix.role }}
