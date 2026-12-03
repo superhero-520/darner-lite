@@ -11,7 +11,7 @@ Place the EXE beside the game executable in your legally obtained, complete game
 This release is based on upstream commit `962e4b2`.
 
 - Reclaim unused preallocated buffers when system commit headroom becomes critical.
-- Limit preallocation of empty texture heaps and make concurrent parked-heap allocations share the same NonLocal memory allowance.
+- Limit speculative allocation of empty heaps in parked texture pools and make concurrent parked-heap allocations share the same NonLocal memory allowance.
 - Use budget and usage from the same sample when parking or reclaiming textures, correcting inconsistent movement decisions after budget changes.
 - Skip redundant refill-budget queries when the spare GPU-buffer pool is full.
 - Keep one scan entry per RT structure address to avoid duplicate registration and scanning.
@@ -20,7 +20,7 @@ This release is based on upstream commit `962e4b2`.
 ## Additions and improvements
 
 - Preserve byte precision for small CPU/GPU transfers in performance logs, improving Host Copy and transfer totals.
-- Report memory placement periodically during continuous rendering and preserve the actual command-list HRESULT to distinguish OOM, device removal and other errors.
+- Report memory placement periodically during continuous rendering and preserve the actual HRESULT when closing a command list fails to distinguish OOM, device removal and other errors.
 
 ## Known issues
 
