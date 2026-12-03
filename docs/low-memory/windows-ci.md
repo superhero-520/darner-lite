@@ -2,6 +2,8 @@
 
 `Windows native verification` builds the pushed `main` commit on `windows-2022` x64. To compare the first round, open **Actions → Windows native verification → Run workflow** on `main` with **Also build and compare both pinned first-round revisions** selected. The corresponding CLI invocation is `gh workflow run windows.yml --ref main -f frozen_ab=true`.
 
+When a newer push arrives, it replaces the previous push check. A manually dispatched frozen comparison runs to completion.
+
 The matrix checks out each tested commit by its full hash, installs the repository-pinned Rust toolchain through rustup, enters the Visual Studio x64 developer environment, and uses a separate Cargo target directory on each runner. The driver comes from the workflow revision. The artifact names distinguish the `current` job from the two fixed revisions.
 
 | Role | Tested source |

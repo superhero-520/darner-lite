@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# A manual comparison keeps both frozen revisions even when main advances.
+concurrency:
+  group: native-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 jobs:
   verify:
     name: Windows x64 / ${{ matrix.role }}
