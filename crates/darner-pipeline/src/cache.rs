@@ -16,11 +16,18 @@ pub struct CacheKey(blake3::Hash);
 
 impl CacheKey {
     pub fn new(converter: &dyn Converter, input: &[u8]) -> Self {
+        Self::from_parts(converter, &[input])
+    }
+
+    /// Hashes the concatenation of the parts without allocating a joined input.
+    pub fn from_parts(converter: &dyn Converter, parts: &[&[u8]]) -> Self {
         let mut h = blake3::Hasher::new();
         h.update(converter.id().as_bytes());
         h.update(&[0]);
         h.update(&converter.version().to_le_bytes());
-        h.update(input);
+        for part in parts {
+            h.update(part);
+        }
         CacheKey(h.finalize())
     }
 
@@ -618,6 +625,16 @@ mod tests {
             .elapsed()
             .unwrap();
         assert!(age < Duration::from_secs(3600));
+    }
+
+    #[test]
+    fn hashing_separate_input_slices_keeps_the_contiguous_key() {
+        let converter = Upper { version: 1, runs: AtomicUsize::new(0) };
+        let input = vec![0xa5; 16 * 1024];
+        let expected = CacheKey::new(&converter, &input);
+        for at in [0, 32, 1023, 1024, 1025, input.len()] {
+            assert_eq!(CacheKey::from_parts(&converter, &[&input[..at], &[], &input[at..]]), expected);
+        }
     }
 
     #[test]
