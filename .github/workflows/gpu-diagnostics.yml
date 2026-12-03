@@ -19,7 +19,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_TERM_COLOR: never
-      SOURCE_SHA: ${{ inputs.revision == 'frozen-baseline' && '68cb7c85677733919455b75e8c8ea06821ea3177' || inputs.revision == 'frozen-candidate' && '48462cedd2d9c1f7d26aa758cebb784ab62d2efe' || '361988281f2ee3961ad81dfd4c885aac98a77c07' }}
+      SOURCE_SHA: ${{ inputs.revision == 'frozen-baseline' && '68cb7c85677733919455b75e8c8ea06821ea3177' || inputs.revision == 'frozen-candidate' && '48462cedd2d9c1f7d26aa758cebb784ab62d2efe' || github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -28,8 +28,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           path: source
-          ref: ${{ env.SOURCE_SHA }}
+          ref: ${{ inputs.revision == 'frozen-candidate' && '68cb7c85677733919455b75e8c8ea06821ea3177' || env.SOURCE_SHA }}
           persist-credentials: false
+      - name: Recreate the exact frozen candidate
+        if: inputs.revision == 'frozen-candidate'
+        run: python driver/scripts/restore-frozen-round1.py source
       - name: Test evidence parser
         run: python driver/scripts/tests/test_gpu_diagnostics.py
       - name: Build test programs and diagnose four isolated cases

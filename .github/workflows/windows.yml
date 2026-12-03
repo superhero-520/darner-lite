@@ -44,9 +44,12 @@ jobs:
       - name: Check out exact source revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: ${{ env.VERIFIED_SHA }}
+          ref: ${{ matrix.role == 'candidate' && '68cb7c85677733919455b75e8c8ea06821ea3177' || env.VERIFIED_SHA }}
           path: source
           persist-credentials: false
+      - name: Recreate the exact frozen candidate from the archived text patches
+        if: matrix.role == 'candidate'
+        run: python driver/scripts/restore-frozen-round1.py source
       - name: Verify source and record build environment
         id: source
         run: ./driver/scripts/windows-verify.ps1 -Stage Source
