@@ -1,64 +1,39 @@
-# Promoting a Windows release
+# Publishing the Windows executable
 
-`Promote a reviewed Windows release` is a manual workflow on `main`. Dispatching it with only a tag performs verification and a native Windows smoke test. It creates no release, tag or artifact. The `publish` input enables a separate publishing job after verification. The approval list starts empty. [Frozen build and third-party rights review](../docs/low-memory/REDISTRIBUTION.md)
+A public executable release has one custom asset, `darner.exe`. GitHub adds its standard source archives. The release description identifies the tested commit, EXE SHA-256, changes, corresponding project and dependency sources, third-party notices and table grant. The publishing job marks the verified release Latest.
 
-## Preparing an approval
+The approval registry is empty. There is currently no independently established right to distribute the BCPack common table with Darner-Lite. The upstream source grant covers the application and its applicable notices. The upstream asset policy and the licenses for the rANS code and separate BC2 constants do not grant redistribution of the common table. [Rights audit](../docs/low-memory/REDISTRIBUTION.md)
 
-1. Start with a source commit cleared for redistribution, including GitHub's automatic source snapshots. Run the repository's `windows.yml` on that exact commit on `main`. Record the successful run ID, the immutable ID of its `build-manifest-current-<sha>` artifact and the executable SHA-256 from `Release.json`. Promote while the artifact is available.
-2. Prepare a ZIP containing exactly three regular files at the top level. Supply the Windows `darner.exe`, a UTF-8 `THIRD-PARTY-NOTICES.txt` and `dependency-sources.tar.gz` containing complete corresponding sources for dependencies requiring them, plus any build scripts or materials beyond the tracked project tree. Stage this already-cleared ZIP at the reviewed HTTPS URL. The native workflow currently retains manifests, so the package may use an independently built, cleared executable. Describe its exact revision, build environment, commands, source patches and license evidence in the linked review. Source changes require a new source commit and native run.
-3. Generate the project source tar with the exact command below. Compute SHA-256 of this tar, the staged ZIP and each named asset. Review the complete tagged tree, dependency sources, executable and notices together. The gates detect the known common table in the source tree, the staged executable and the regular files in both source tars. The clearance decision also covers transformed data and other third-party material. [Asset policy](../docs/asset-policy.md)
-4. Add a tag entry to `release/approved.json` through review on `main`. The following schema shows a future entry. Replace each placeholder with reviewed values. `windows-ci` requires the staged EXE to match the CI digest. With `local`, the approval binds the independently built EXE to the same tested source and records both digests. Both origins smoke-test the exact staged executable on Windows.
+## Exact upstream build inputs
 
-```sh
-git -c core.autocrlf=false -c tar.umask=0022 archive --format=tar --output=project-source.tar <cleared-commit>
-```
+The production BCPack decoder, BC2 constants, DirectStorage implementation and all seven groups of golden cases must have their original Git identities from upstream commit `962e4b2e0fb94bbbd4994ca5b94e342a52ba01fc`. The release runner restores the input at `crates/darner-formats/src/bcpack-tables.bin` from the existing local upstream object. The file is 77,982 bytes, Git blob `1e548501764588b06e2ed47aa7fed263cd797f3b`, SHA-256 `1f1d4760419202bb5672f0c428ce51e456b5d08fbaec8f371d043fd94e01c36b`.
 
-```json
-{
-  "vX.Y.Z": {
-    "source": "<40 lowercase hex digits>",
-    "review": "https://example.org/review/<distribution-decision>",
-    "origin": "local",
-    "ci_run": 123,
-    "ci_artifact": 456,
-    "native_exe_sha256": "<lowercase SHA-256 from Release.json>",
-    "bundle_url": "https://example.org/staging/<approved-bundle>.zip",
-    "bundle_sha256": "<lowercase SHA-256>",
-    "files": {
-      "darner.exe": "<lowercase SHA-256>",
-      "project-source.tar": "<lowercase SHA-256>",
-      "dependency-sources.tar.gz": "<lowercase SHA-256>",
-      "THIRD-PARTY-NOTICES.txt": "<lowercase SHA-256>"
-    }
-  }
-}
-```
+After independent authorization, the source offer can consist of the pinned GitHub project archive, the table at a stable, public, unauthenticated, approved source URL and the complete dependency source archive. Place the table at the path above for the corresponding build. The release process downloads the public source component and verifies its bytes against both hashes. A tracked table in a reviewed project archive is permitted only at its original path and with the approved contents. Other project files, dependency sources and third-party notices retain the restricted-table checks. The resulting EXE must actually contain the verified original table. Ordinary installation requires only the shipped executable.
 
-## Verification and publication
+## Independent table permission
 
-```sh
-gh workflow run promote-release.yml --ref main -f tag=vX.Y.Z
-```
+A maintainer with an independently verified rights decision records the primary instrument and its scope review. The gate binds them to their public URLs and SHA-256. The named rightsholder must have authority over this specific asset. The published scope review is a UTF-8 JSON document with these fields.
 
-The read-only job verifies CI repository, workflow, status, source SHA and target, verifies the reviewed files and runs the actual executable's `--version` and `--help`. The source snapshot comes directly from the approved Git commit. To publish an approved tag, dispatch the same command with `-f publish=true`. The publisher rechecks the current approval and the digests received from the read-only job, then creates the tag with a create-only API call. Release notes link the review and native CI and list the released file digests. Download `SHA256SUMS.txt` with the four assets to verify them using `sha256sum -c SHA256SUMS.txt`. If a run stops after creating the tag and before creating a Release, repeat the same dispatch. The publisher accepts an existing lightweight tag pointing directly to the approved commit and checks again before creating the Release. An existing published Release ends the operation. A draft requires inspection of its origin and uploaded files, and a tag pointing elsewhere requires inspection of the ref or a new reviewed tag.
+| Field | Required evidence |
+| --- | --- |
+| `decision`, `reviewer`, `authority_basis` | An affirmative `approved` decision, a named reviewer and verifiable grounds for the grantor's authority. |
+| `rightsholder`, `table_path`, `table_sha256`, `table_git_blob` | The actual holder and exact asset identified above. |
+| `grant_url`, `grant_sha256` | The primary, independently auditable rights instrument. |
+| `scope_evidence` | Verbatim grant passages keyed by `windows_executable`, `corresponding_source` and `gpl_3_or_later_compatible`. They must support binary redistribution, redistribution in corresponding source, and permission compatible with distribution and modification under the project's GPL terms. |
+| `compatibility_basis` | The reviewer's legal basis for the GPL-3.0-or-later conclusion, including conditions that must be fulfilled. |
+| `transcript` | For scanned or other non-text instruments, an optional object with the public `url` and `sha256` of the reviewed UTF-8 transcript. The original instrument is still fetched and verified. |
 
-The synthetic dry run exercises the verifier with a temporary Git repository, ZIP, tar and mocked CI/staging downloads. It makes no network calls.
+The primary text or its reviewed transcript must identify the rightsholder and the table by name or digest and contain the quoted language. Hash and quotation matching establishes the identity of the reviewed materials. A human reviewer must verify the authenticity of the instrument, its scope, authority, conditions and continued applicability. A generic project license or an allowlist entry alone cannot qualify.
 
-```sh
-python scripts/tests/test_promotion.py
-```
+## Approval and automatic verification
 
-## Standalone measurement tools
+In `release/approved.json`, the key is the immutable release tag. An entry pins the independently reviewed source ancestor in `source`. Only `release/approved.json` may differ between that ancestor and the tested commit. The approval commit therefore need not include its own hash. The following field names describe the entry without creating an approval.
 
-An R9000P tools release ships the measurement scripts and license only. Package
-from the single main branch using `python release/tools/pack_tools.py NEW.zip`.
-The Windows build-kit job exercises the extracted ZIP in Windows PowerShell 5.1
-and PowerShell 7. Compare the locally reproduced digest with the Windows
-artifact. The downloadable scripts and instructions must be byte-identical to
-the reviewed inputs.
+- `review` and `changes` record the public distribution decision and the changelog.
+- `dependency_sources_url` and `notices_url` identify the reviewed, freely downloadable dependency source archive and complete third-party notices. `files` supplies the respective SHA-256 under `dependency-sources.tar.gz` and `THIRD-PARTY-NOTICES.txt`, and the reviewed anchor's normalized Git tar SHA-256 under `project-source.tar`. Use `git -c core.autocrlf=false -c tar.umask=0022 archive --format=tar --output=project-source.tar <anchor>` for the latter.
+- `bcpack_grant` supplies `rightsholder`, `table_git_blob`, `table_sha256`, `table_url`, `grant_url`, `grant_sha256`, `authority_review_url` and `authority_review_sha256`. The instrument and review must be distinct.
+- `expected_exe_sha256` optionally pins a specific PE digest. Otherwise the release uses the digest of the exact EXE built, smoke-tested and inspected on the publishing runner.
 
-A tools release tag identifies a separate source-only commit whose entire tree
-contains the enumerated kit files and the packer. Check that it has no parents,
-verify both GitHub-generated source archives and retain the artifact and Release
-checksums. This gate is specific to the independent tools. The emulator still
-requires the complete approvals above.
+A successful `windows.yml` run on a push to `main` triggers the publication workflow. The read-only job checks its provenance and all eight native manifests. It verifies the approval, sources and public rights evidence. A separately authorized native Windows job builds the same commit, repeats the required core, policy, Clippy, rustfmt and workspace checks, runs the executable's existing version/help smoke checks and validates corresponding dependency source members and notices against the locked build inputs.
+
+The native release job runs the original `bcpack::goldens::independent_synthetic_goldens` test by exact name. The pinned upstream test checks 1,076 independently established BC1–BC7 output cases. It also checks guard bytes and invalid inputs. The gate verifies the exact EXE's embedded bytes separately. The release job uploads just that local EXE to a draft, downloads and checks the asset, then publishes the draft. Retries preserve existing tags and identical, previously verified assets. No release candidate binary passes through public staging artifacts. [Publisher](../.github/workflows/promote-release.yml) · [Verifier](../scripts/verify-promotion.py)
