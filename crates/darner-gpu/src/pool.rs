@@ -749,10 +749,17 @@ impl<B: Clone> Pool<B> {
     /// than this pool will keep. Parked textures use the card's ripeness
     /// rules, but their shared-memory pool can have a lower spare limit.
     fn short_ahead(&self, now: u64, ripe: Ripe) -> bool {
+        self.may_grow(now) && self.needs_spare(ripe, self.making_ahead)
+    }
+
+    fn needs_spare(&self, ripe: Ripe, pending: usize) -> bool {
         let target = ripe.ahead.min(self.spare);
-        target > 0
-            && self.may_grow(now)
-            && self.blocks.iter().flatten().filter(|b| b.free.whole(b.size)).count() + self.making_ahead < target
+        if pending >= target {
+            return false;
+        }
+        // The sweep publishes the budget even if it cannot lock this pool.
+        let target = target.min(self.budget.load(Ordering::Relaxed));
+        pending < target && self.blocks.iter().flatten().filter(|b| b.free.whole(b.size)).count() < target - pending
     }
 
     /// The piece cut at `start` of block `i`, its memory, and whether it was
@@ -1697,7 +1704,7 @@ fn take_from_with_growth<B: Clone + 'static>(
         }
         let making = Making(pool);
         let made = make();
-        let mark = ripe().started;
+        let current = ripe();
         let mut p = lock(pool);
         // Counted off under the same lock the block is added under.
         std::mem::forget(making);
@@ -1705,7 +1712,15 @@ fn take_from_with_growth<B: Clone + 'static>(
         match made {
             BlockGrowth::Deferred => {}
             BlockGrowth::Attempted(Some((memory, size))) => {
-                p.add(memory, size, mark);
+                // Pressure may have lowered the limit, or a live block may
+                // have emptied during creation. Count only ready spares here:
+                // other in-flight requests will check again on completion.
+                if p.needs_spare(current, 0) {
+                    p.add(memory, size, current.started);
+                } else {
+                    drop(p);
+                    drop(memory);
+                }
             }
             BlockGrowth::Attempted(None) => p.failed_growth(now()),
         }
@@ -3822,6 +3837,79 @@ mod tests {
         let (_, block, reused) = take_from(&POOL, 512, 512, || Ripe::ALL, || Some(7)).unwrap();
         assert_eq!(block, 7);
         assert!(!reused);
+    }
+
+    #[test]
+    fn inflight_spare_rechecks_the_pool_before_retention() {
+        use std::sync::{Arc, Barrier};
+
+        struct Heap(bool);
+        static LIMIT: AtomicUsize = AtomicUsize::new(1);
+        static POOL: Mutex<Pool<Arc<Heap>>> = Mutex::new(Pool::with_budget(1, &LIMIT));
+        static RELEASED: AtomicUsize = AtomicUsize::new(0);
+        impl Drop for Heap {
+            fn drop(&mut self) {
+                if self.0 {
+                    assert!(POOL.try_lock().is_ok(), "the driver release must run outside the pool lock");
+                    RELEASED.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+
+        lock(&POOL).add(Arc::new(Heap(false)), BLOCK, 0);
+        let gate = Barrier::new(2);
+        for (round, sweep) in [true, false].into_iter().enumerate() {
+            LIMIT.store(1, Ordering::Relaxed);
+            let (piece, live, _) = std::thread::scope(|scope| {
+                let worker = scope.spawn(|| {
+                    take_from(&POOL, 4096, 1, || Ripe { ahead: 1, ..Ripe::ALL }, || {
+                        // Demand was served from the seeded block. Hold the speculative
+                        // allocator here while the other thread applies memory pressure.
+                        gate.wait();
+                        gate.wait();
+                        Some(Arc::new(Heap(true)))
+                    }).unwrap()
+                });
+                gate.wait();
+                LIMIT.store(0, Ordering::Relaxed);
+                if sweep {
+                    reclaim_outside_lock(&POOL, now(), 0);
+                }
+                gate.wait();
+                worker.join().unwrap()
+            });
+            assert!(!live.0, "the demand allocation stays usable");
+            let p = lock(&POOL);
+            assert_eq!(p.blocks(), 1, "a late spare escaped the current limit");
+            assert_eq!(p.blocks[piece.block].as_ref().unwrap().held, 4096 * (round as u64 + 1));
+            assert_eq!(p.making_ahead, 0);
+            assert_eq!(RELEASED.load(Ordering::Relaxed), round + 1);
+        }
+    }
+
+    #[test]
+    fn an_empty_block_returned_during_speculation_satisfies_the_spare_limit() {
+        static LIMIT: AtomicUsize = AtomicUsize::new(1);
+        static POOL: Mutex<Pool<u64>> = Mutex::new(Pool::with_budget(1, &LIMIT));
+
+        // Block 1 is kept busy until the speculative request is in flight.
+        let borrowed = take_from(&POOL, BLOCK / 2, 1, || Ripe::ALL, || Some(10)).unwrap().0;
+        let ripe = || Ripe { ahead: 1, ..Ripe::ALL };
+        let mut makes = 0;
+        let (_, live, _) = take_from(&POOL, BLOCK, 1, ripe, || {
+            makes += 1;
+            if makes == 2 {
+                let mut p = lock(&POOL);
+                p.give(borrowed, 0);
+                assert!(p.rested(REST).is_empty());
+            }
+            Some(makes)
+        }).unwrap();
+        let p = lock(&POOL);
+        assert_eq!(live, 1, "the first make in this request was for demand");
+        assert_eq!(makes, 2);
+        assert_eq!(p.blocks(), 2);
+        assert_eq!(p.free_bytes, BLOCK, "the returned block supplies the spare");
     }
 
     #[test]
